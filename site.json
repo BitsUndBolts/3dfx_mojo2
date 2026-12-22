@@ -1,0 +1,8 @@
+{
+  "name": "mojo2",
+  "title": "MOJO2",
+  "domain": "mojo2.bitsundbolts.com",
+  "source": "website",
+  "caddy": "server/mojo2.caddy",
+  "exclude": ["/README.md"]
+}

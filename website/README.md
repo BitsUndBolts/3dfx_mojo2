@@ -1,7 +1,10 @@
 # MOJO2 website
 
-The main page for MOJO2. Plain HTML, nothing to build: open `index.html` in a browser, or copy this folder to a web
-server as it is.
+The main page for MOJO2, https://mojo2.bitsundbolts.com. Plain HTML, nothing to build: open `index.html` in a browser.
+
+Publishing (owner only, needs the private `bub_website_admin` repo next to this one): `python deploy.py` in the main
+folder opens a menu with preview, publish and undo. Settings are in `site.json`, the web server's block in
+`server/mojo2.caddy`. This README is not uploaded.
 
 | File | What it is |
 |---|---|
@@ -12,7 +15,6 @@ server as it is.
 - Downloads are only linked to the
   [releases page](https://github.com/BitsUndBolts/3dfx_mojo2/releases), never to a single file. There is no copy here.
 - `index.html` loads nothing from other servers. `boardview.html` loads its fonts from Google Fonts.
-- Still to add: the video (there is a comment where it goes) and the final address in the `<head>`, for the preview
-  picture when someone shares the link.
+- Still to add: the video (there is a comment where it goes).
 - The numbers in "Break something and see what MOJO2 says" come from MOJO2 2.14. The script lists the `/SIM:` option of
   each fault. Run them again if the health rating changes.
