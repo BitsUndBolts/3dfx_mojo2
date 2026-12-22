@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Voodoo1 Board View</title>
-<meta name="description" content="Interactive board view of a 3dfx Voodoo Graphics (Voodoo1) card in the Diamond Monster 3D layout: every pin of the FBI, TMU, RAMDAC, DRAMs, video switch and PCI edge, and where each net goes.">
+<meta name="description" content="Interactive board view of a 3dfx Voodoo Graphics (Voodoo1) card, in the layout of the 3Dfx reference board or the Diamond Monster 3D: every pin of the FBI, TMU, RAMDAC, DRAMs, video switch and PCI edge, and where each net goes.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -55,6 +55,10 @@ header.top{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-end;justif
 .btn:hover{border-color:var(--ink)}
 .btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 button:focus-visible,input:focus-visible,textarea:focus-visible,svg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cards{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.cards button{font:600 .85rem var(--text);border:0;border-right:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 12px;cursor:pointer;min-height:36px}
+.cards button:last-child{border-right:0}
+.cards button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:16px;align-items:start}
 @media (max-width:1050px){.grid{grid-template-columns:minmax(0,1fr)}}
 .boardbox{position:relative;background:#09140f;border-radius:10px;overflow:hidden;border:1px solid var(--line);min-width:0}
@@ -102,6 +106,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,svg:focus-visibl
 .part.e{fill:#d7dcdc}
 .part.t{fill:#d99b38}
 .part.rp{fill:#2a2f31}
+.pbody{stroke:#0b0e0f;stroke-width:.6}
+.pend{fill:#c9cecb;stroke:#59625d;stroke-width:.5}
+.pempty{fill:none;stroke:var(--silk);stroke-width:1.4;stroke-dasharray:6 4;opacity:.75}
+.pcopper{fill:#b98a3a;stroke:var(--silk);stroke-width:1.6}
+.pbox{fill:none;stroke:var(--silk);stroke-width:1.1;opacity:.55}
+.raref{fill:#f2f5f3;font-family:var(--mono);font-weight:600;font-size:7.6px;text-anchor:middle;pointer-events:none}
+[data-part]{cursor:help}
+.nofinger{fill:transparent!important;stroke:#d6a84a;stroke-width:1;stroke-dasharray:3 3;opacity:.55}
+.nofinger.sel,.nofinger.hov0{opacity:1}
 .pref{fill:var(--silk);font-family:var(--mono);font-size:9px;pointer-events:none}
 .pn,.pnm{font-family:var(--mono);pointer-events:none;display:none}
 .pn{fill:#d6e2db}
@@ -167,7 +180,7 @@ th{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:
 <div class="wrap">
 <header class="top">
   <div>
-    <div class="eyebrow">3dfx Voodoo Graphics · SST-1 · Diamond Monster 3D layout</div>
+    <div class="eyebrow">3dfx Voodoo Graphics · SST-1 · <span id="cardname"></span></div>
     <h1>Voodoo1 Board View</h1>
     <p class="sub">Every pin of the FBI, TMU, RAMDAC, frame buffer and texture DRAMs, video switch and PCI edge, with its name and where it connects. Hover a pin to trace its net, click to pin it and read the details.</p>
   </div>
@@ -175,6 +188,7 @@ th{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:
 </header>
 
 <div class="toolbar">
+  <div class="cards" id="cards" role="group" aria-label="Card layout"></div>
   <div class="search">
     <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search: FBI 53 · U9 2 · B27 · AD23 · GRX_CLK · lane 1 bit 7" aria-label="Search pins and nets">
     <div class="results" id="results" hidden></div>
@@ -220,22 +234,25 @@ th{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:
 <section class="block" id="sources">
   <h2>Sources and caveats</h2>
   <ul class="src" id="srclist"></ul>
-  <ul class="src" style="margin-top:10px">
-    <li><b>Layout</b> follows a Diamond Monster 3D (1997, rev A). Positions are traced from photos; pad positions of the VGA connectors are drawn schematically. Other Voodoo1 cards (Orchid Righteous 3D, Canopus Pure3D, …) use the same chips and nets but a different layout and different designators.</li>
-    <li><b>Back side.</b> The only IC on the back of the Monster 3D is U11, the video switch. It is drawn in the "back side" box, and its real position (under the RAMDAC) is marked with a dashed outline. PCI side A fingers are in the same box, at the same position as side B.</li>
-    <li><b>Board-level parts differ between cards.</b> Series resistors, resistor packs and pull-ups come from the reference designs unless a note says "Monster 3D". If a net reads open, look for a resistor or resistor pack in between.</li>
-    <li>Passives drawn on the board (C, R, L, RP) are landmarks: their connections are not in the netlist unless a note says so.</li>
-    <li>The page is generated: edit <span class="mono">docs/boardview/netlist.py</span>, then run <span class="mono">python3 build.py</span>. Bench notes stay in your browser only.</li>
+  <ul class="src" id="caveats" style="margin-top:10px">
+    <li>Small parts drawn on the board (C, R, L, FB, RA, RP) are landmarks: their connections are not in the netlist unless a note says so.</li>
+    <li>The page is generated: edit <span class="mono">docs/boardview/</span> or <span class="mono">docs/wiring/</span>, then run <span class="mono">python3 build.py</span>. Bench notes stay in your browser only.</li>
   </ul>
 </section>
 </div>
 
 <script>
-const DATA = /*NETLIST*/;
+const ALL = /*NETLIST*/;
 (function(){
 "use strict";
 const NS="http://www.w3.org/2000/svg";
 const svg=document.getElementById("board");
+/* one page, several cards: ?card=<id>; the address keeps the choice */
+const WANT=new URLSearchParams(location.search).get("card");
+const CARD=ALL.cards[WANT]?WANT:ALL.default, DATA=ALL.cards[CARD];
+document.getElementById("cardname").textContent=DATA.name+" layout";
+document.getElementById("cards").innerHTML=Object.keys(ALL.cards).map(c=>`<button data-card="${c}" aria-pressed="${c===CARD}">${ALL.cards[c].name.replace(/ \(.*\)/,"")}</button>`).join("");
+document.querySelectorAll("[data-card]").forEach(b=>b.onclick=()=>{if(b.dataset.card!==CARD)location.href=location.pathname+"?card="+b.dataset.card+location.hash});
 const chips=DATA.chips, nets=DATA.nets, GEO=DATA.geometry, B=DATA.board;
 const GROUPS=[["pci","PCI"],["fbmem","FB memory"],["texmem","Texture memory"],["fttf","FBI↔TMU"],["dac","RAMDAC"],["video","Video"],["clock","Clocks"],["power","Power"],["gnd","GND"],["strap","Straps"],["nc","Unused"]];
 const GLABEL=Object.fromEntries(GROUPS);
@@ -266,22 +283,54 @@ function drawBoard(){
   const [x,y,w,h]=B.back_box;
   el("rect",{class:"backbox",x,y,width:w,height:h,rx:10},gBoard);
   txt("text",{class:"silk silkd",x:x+18,y:y+34,"font-size":26},gBoard,"BACK SIDE");
-  txt("text",{class:"silk",x:x+18,y:y+56,"font-size":13,fill:"#b9cbc1"},gBoard,"solder side of the card · U11 sits under the RAMDAC (dashed outline on the front)");
+  txt("text",{class:"silk",x:x+18,y:y+56,"font-size":13,fill:"#b9cbc1"},gBoard,B.back_text);
   txt("text",{class:"silk",x:GEO.PCI.pads[0].x-6,y:y+30,"font-size":13},gBoard,"PCI side A (solder side), same position as side B above  →  A1 at the bracket end");
-  const g=B.ghost;
+  const g=B.ghost; if(!g)return;
   el("rect",{class:"ghost",x:g.x-g.w/2,y:g.y-g.h/2,width:g.w,height:g.h,rx:3},gTop);
   txt("text",{class:"silk",x:g.x+4,y:g.y,"font-size":10,"text-anchor":"middle",opacity:.9,"pointer-events":"none",transform:`rotate(-90 ${g.x+4} ${g.y})`},gTop,g.ref+" on back");
 }
+const PART_FILL={r:"#24292b",c:"#a87a48",l:"#4a5053",d:"#24292b"};
+function drawPart(p,g){                 // cards with exact part data (kind r c l d ra tp hole empty pad)
+  const v=p.rot%180!==0;
+  if(p.kind==="tp"){el("circle",{cx:p.x,cy:p.y,r:12,fill:"none",stroke:"#e9efe9","stroke-width":2.4},g);el("circle",{cx:p.x,cy:p.y,r:7,fill:"#d6a84a"},g);el("circle",{cx:p.x,cy:p.y,r:3,fill:"#0b1f15"},g)}
+  else if(p.kind==="hole"){el("circle",{cx:p.x,cy:p.y,r:17,fill:"#09140f",stroke:"#2d5a45","stroke-width":2},g)}
+  else if(p.kind==="empty"||p.kind==="pad"){
+    el("rect",{class:p.kind==="pad"?"pcopper":"pempty",x:p.x-p.w/2,y:p.y-p.h/2,width:p.w,height:p.h,rx:p.kind==="pad"?2:6},g);
+    for(const q of p.pads||[]){if(p.ref[0]==="C")el("rect",{x:q[0]-8,y:q[1]-9,width:16,height:18,fill:"#c4c9c6"},g);
+      else{el("circle",{cx:q[0],cy:q[1],r:8,fill:"#d6a84a"},g);el("circle",{cx:q[0],cy:q[1],r:4,fill:"#0b1f15"},g)}}
+    if(p.bore)el("circle",{cx:p.bore[0],cy:p.bore[1],r:p.bore[2],fill:"#09140f"},g);
+  }else if(p.kind==="ra"){               // 4 lines, leads left and right (rot 0) or top and bottom
+    const W=v?36:34,H=v?34:36;
+    el("rect",{class:"pbox",x:p.x-W/2,y:p.y-H/2,width:W,height:H},g);
+    for(let i=0;i<4;i++)for(const s of [-1,1]){const o=-12+i*8;
+      el("rect",{class:"pend",x:(v?p.x+o-2.4:p.x+s*11-4),y:(v?p.y+s*11-4:p.y+o-2.4),width:v?4.8:8,height:v?8:4.8},g)}
+    el("rect",{class:"pbody",x:p.x-(v?17:9),y:p.y-(v?9:17),width:v?34:18,height:v?18:34,fill:"#24292b"},g);
+    const a={class:"raref",x:p.x,y:p.y+2.7}; if(!v)a.transform=`rotate(-90 ${p.x+2.7} ${p.y})`,a.x=p.x+2.7,a.y=p.y;
+    txt("text",a,g,p.ref); return;
+  }else if(p.kind==="d"){
+    el("rect",{class:"pbox",x:p.x-23,y:p.y-18,width:46,height:36},g);
+    for(const q of [[-16,0],[14,-9],[14,9]])el("rect",{class:"pend",x:p.x+q[0]-5,y:p.y+q[1]-3.5,width:10,height:7},g);
+    el("rect",{class:"pbody",x:p.x-12,y:p.y-15,width:20,height:30,fill:PART_FILL.d},g);
+  }else{
+    const L=p.kind==="r"?34:44,D=p.kind==="r"?17:18,w=v?D:L,h=v?L:D,e=8;
+    el("rect",{class:"pend",x:p.x-w/2,y:p.y-h/2,width:w,height:h,rx:1.5},g);
+    el("rect",{class:"pbody",x:p.x-w/2+(v?0:e),y:p.y-h/2+(v?e:0),width:v?w:w-2*e,height:v?h-2*e:h,fill:PART_FILL[p.kind]},g);
+  }
+  if(p.lab&&p.ref){const a={class:"pref",x:p.lab[0],y:p.lab[1]+3,"text-anchor":"middle"};
+    if(p.lab[2]){a.x=p.lab[0]+3;a.y=p.lab[1];a.transform=`rotate(-90 ${a.x} ${a.y})`}
+    txt("text",a,g,p.ref)}
+}
 function drawParts(){
-  for(const p of DATA.parts){
-    const g=el("g",{"data-part":p.ref},gParts);
+  DATA.parts.forEach((p,i)=>{
+    const g=el("g",{"data-part":i},gParts);
+    if(p.lab||p.kind==="ra"||p.kind==="hole"){drawPart(p,g);return}
     const v=p.rot%180!==0;
     if(p.kind==="e"){el("rect",{class:"part e",x:p.x-15,y:p.y-15,width:30,height:30,rx:4},g);el("circle",{cx:p.x,cy:p.y,r:12,fill:"#eef0f0",stroke:"#8b9393"},g)}
     else if(p.kind==="t"){const w=v?16:28,h=v?28:16;el("rect",{class:"part t",x:p.x-w/2,y:p.y-h/2,width:w,height:h,rx:2},g)}
     else if(p.kind==="rp"){const w=v?16:34,h=v?34:16;el("rect",{class:"part rp",x:p.x-w/2,y:p.y-h/2,width:w,height:h,rx:2},g)}
     else{const w=v?10:22,h=v?22:10;el("rect",{class:"part",x:p.x-w/2,y:p.y-h/2,width:w,height:h,rx:1.5},g)}
     txt("text",{class:"pref",x:p.x+(v?9:0),y:p.y+(v?3:-11),"text-anchor":v?"start":"middle"},g,p.ref);
-  }
+  });
 }
 function chipLabels(c,G){
   const [x,y,w,h]=G.body, cx=x+w/2, cy=y+h/2, ch=chips[c];
@@ -293,14 +342,15 @@ function chipLabels(c,G){
   }else if(G.kind==="dual"&&h>200){
     txt("text",{class:"cfn",x:cx,y:cy-14,"font-size":22},gChips,ch.label);
     txt("text",{class:"cref",x:cx,y:cy+12,"font-size":20},gChips,ref(c));
-    txt("text",{class:"cpart",x:cx,y:cy+30,"font-size":8},gChips,"EM614163A");
+    txt("text",{class:"cpart",x:cx,y:cy+30,"font-size":8},gChips,ch.part.split(" ")[0]);
   }else if(G.kind==="dual"){
-    txt("text",{class:"cref",x:cx,y:y-(h>w?12:24),"font-size":12},gChips,ref(c)+" · "+ch.label);
+    const L=ly(c).lab||[cx,y-(h>w?12:24)];
+    txt("text",{class:"cref",x:L[0],y:L[1],"font-size":12},gChips,ref(c)+" · "+ch.label);
   }else if(G.kind==="xtal"){
     txt("text",{class:"cpart",x:cx,y:cy+4,"font-size":11,fill:"#333"},gChips,"14.318");
-    txt("text",{class:"cref",x:x+w+14,y:cy+5,"font-size":13},gChips,ref(c));
+    const L=ly(c).lab||[x+w+14,cy+5];txt("text",{class:"cref",x:L[0],y:L[1],"font-size":13},gChips,ref(c));
   }else if(G.kind==="db15"){
-    txt("text",{class:"cref",x:cx,y:y-8,"font-size":16},gChips,ch.ref+" · "+ch.label);
+    const L=ly(c).lab||[cx,y-8];txt("text",{class:"cref",x:L[0],y:L[1],"font-size":16},gChips,ch.ref+" · "+ch.label);
   }
 }
 function drawChip(c){
@@ -323,7 +373,7 @@ function drawChip(c){
   const nsz=tiny?3:(G.kind==="edge"?5:fine?3.6:5.6), msz=tiny?2.7:(G.kind==="edge"?4.6:fine?3.3:5.2);
   for(const p of G.pads){
     const k=c+":"+p.n, pin=ch.pins[p.n]; if(!pin)continue;
-    const cls=(G.kind==="edge"?"pad finger":"pad");
+    const cls=(G.kind==="edge"?"pad finger"+(pin.nofinger?" nofinger":""):"pad");
     const e=p.round?el("circle",{class:cls,cx:p.x,cy:p.y,r:p.w/2,"data-k":k},g)
                    :el("rect",{class:cls,x:(p.x-p.w/2).toFixed(2),y:(p.y-p.h/2).toFixed(2),width:p.w,height:p.h,rx:G.kind==="edge"?1.5:.6,"data-k":k},g);
     e.style.setProperty("--gc","var(--g-"+grpOf(pin.net)+")");
@@ -365,7 +415,7 @@ for(const c in GEO)drawChip(c);
 
 /* =============================== view: zoom / pan =============================== */
 let K=1, TX=0, TY=0, KFIT=1;
-const VIEW={x:40,y:60,w:1910,h:1360};          // board + back box
+const [vx,vy,vw,vh]=B.view, VIEW={x:vx,y:vy,w:vw,h:vh};          // board + back box
 function apply(){
   world.setAttribute("transform",`translate(${TX.toFixed(2)} ${TY.toFixed(2)}) scale(${K.toFixed(5)})`);
   svg.classList.toggle("lodA",K>=1.3);
@@ -474,9 +524,9 @@ function hover(e){
       if(o.length>8)h+=`<span class="tl">+ ${o.length-8} more</span>`}
     tip.innerHTML=h;
   }else if(part){
-    const r=part.getAttribute("data-part"); const p=DATA.parts.find(x=>x.ref===r);
+    const r=part.getAttribute("data-part"); const p=DATA.parts[+r];
     if(hovKey!=="part:"+r){hideMarks();hovKey="part:"+r;
-      tip.innerHTML=`<b>${esc(r)}</b><span class="tl">${esc(p.note||"Board landmark, not in the netlist.")}</span>`}
+      tip.innerHTML=`<b>${esc(p.ref||"Hole")}</b><span class="tl">${esc(p.note||"Board landmark, not in the netlist.")}</span>`}
   }
   placeTip(e);
 }
@@ -492,6 +542,7 @@ function hideHover(){hideMarks();tip.hidden=true}
 
 /* =============================== selection / inspector =============================== */
 const insp=document.getElementById("insp");
+const NOTE=CARD==="monster3d"?"vbnote:":"vbnote:"+CARD+":";   // bench notes per card (Monster 3D: the key older versions used)
 let sel=null, showLines=true;        // sel = {type:"pin",k} | {type:"net",net}
 function clearSel(){unmark("sel");unmark("on");gRatS.textContent="";svg.querySelectorAll(".cbody.hot").forEach(b=>b.classList.remove("hot"))}
 function setHash(h){try{history.replaceState(null,"",h?"#"+h:location.pathname+location.search)}catch(e){}}
@@ -532,7 +583,7 @@ function wire(){
 function renderPin(k){
   const [c,n]=k.split(":"), ch=chips[c], p=ch.pins[n], net=p.net, N=nets[net];
   const body=svg.querySelector(`[data-body="${c}"]`); if(body)body.classList.add("hot");
-  const note=store("vbnote:"+k)||"";
+  const note=store(NOTE+k)||"";
   insp.innerHTML=`
     <div><div class="eyebrow">${esc(ch.part)} · ${esc(ch.pkg)}${ch.side==="back"?" · back side":""}</div>
     <div class="pinhead"><span class="pinchip">${esc(cname(c))}</span><span class="pinnum">${esc(n)}</span></div>
@@ -547,7 +598,7 @@ function renderPin(k){
     <div><label class="eyebrow" for="note">Bench note for ${esc(ref(c))} ${esc(n)}</label>
     <textarea id="note" placeholder="e.g. diode mode 0.52 V, 0.4 Ω to FBI 53, scope: clean 0–5 V">${esc(note)}</textarea>
     <p class="small">Saved in this browser only.</p></div>`;
-  wire(); const ta=insp.querySelector("#note"); ta.oninput=()=>store("vbnote:"+k,ta.value.trim());
+  wire(); const ta=insp.querySelector("#note"); ta.oninput=()=>store(NOTE+k,ta.value.trim());
 }
 function renderNet(net){
   const N=nets[net];
@@ -641,6 +692,7 @@ nq.addEventListener("input",renderTable);
 
 /* =============================== cross-check & sources =============================== */
 document.getElementById("xc").innerHTML=DATA.xcheck.map(x=>`<div class="xi"><span class="lv ${x.level}">${x.level==="same"?"agrees":x.level}</span><div><div class="w">${esc(x.where)}</div><div>${esc(x.text)}</div></div>${x.check?`<div class="chk">Check on the card: ${esc(x.check)}</div>`:""}</div>`).join("");
+document.getElementById("caveats").insertAdjacentHTML("afterbegin",DATA.caveats.map(x=>`<li>${x}</li>`).join(""));
 document.getElementById("srclist").innerHTML=Object.entries(DATA.sources).map(([k,v])=>`<li><b class="mono">${esc(k)}</b> = ${esc(v)}${k==="P"?` (<a href="https://www.vogons.org/viewtopic.php?t=97332" target="_blank" rel="noopener">thread</a>)`:""}.</li>`).join("");
 
 /* =============================== boot =============================== */

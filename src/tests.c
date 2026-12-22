@@ -131,8 +131,9 @@ static void lane_classify(FxU16 *m, const char *chipname, int is_tex)
     for (l = 0; l < 4; l++)
         if (one[l]) {
             bitlist(bl, one[l]);
-            out("    lane %d only, bit(s) %s\n      -> %s of lane %d: that chip's data pin(s),\n"
-                "         trace, via or series resistor\n", l, bl, chipname, l);
+            out("    lane %d only, bit(s) %s\n      -> %s %s: that chip's data pin(s),\n"
+                "         trace, via or series resistor\n", l, bl, chipname,
+                is_tex ? "" : fbchip(l));
         }
     if (p02) { bitlist(bl, p02); out("    lanes 0+2, bit(s) %s\n      -> low half of the 32-bit write: %s bit(s) %s\n", bl, is_tex ? "FT bus / PCI AD" : "PCI AD", bl); }
     if (p13) { bitlist(bl, p13); out("    lanes 1+3, bit(s) %s\n      -> high half of the 32-bit write: %s bit(s) +16\n", bl, is_tex ? "FT bus / PCI AD" : "PCI AD"); }
@@ -441,6 +442,12 @@ void t_init_info(void)
     R.fbi_rev = (int)sst1CurrentBoard->fbiRevision;
     f3 = IGET(sst->fbiInit3);
     R.fbi_cfg = (f3 & SST_FBI_MEM_TYPE) >> SST_FBI_MEM_TYPE_SHIFT;
+    if (*cfg_badcard()) warnl("MOJO2.CFG: CARD=%s is not a card MOJO2 knows\n", cfg_badcard());
+    if (card_known())
+        out("  chip names and pins: %s%s\n", card_name(),
+            card_traced() ? " (wiring traced on a real card)" : " (assumed, marked '?')");
+    else out("  chip names and pins: card not chosen (menu C, then W), so chips are named\n"
+             "    by lane / bank\n");
     if (g_replaced)
         infol("MOJO2.CFG says these parts were replaced: %s\n", replaced_text());
     if (g_reworked || g_cold)
@@ -789,51 +796,6 @@ static FxU32 fb_read32(int x, int y)
 
 static void fb_write_pair(int x, int y, FxU16 a, FxU16 b);
 
-/* ---- lane -> physical chip names (MOJO2.CFG, FBCHIP=a,b,c,d) ---- */
-int g_fbchip[4] = { 0, 0, 0, 0 };
-
-const char *fbchip(int lane)
-{
-    static char buf[4][24];
-    lane &= 3;
-    if (g_fbchip[lane]) sprintf(buf[lane], "chip %d", g_fbchip[lane]);
-    else sprintf(buf[lane], "lane-%d chip", lane);
-    return buf[lane];
-}
-
-/* ---- 2.10: texture DRAM bank -> chip name (MOJO2.CFG, TEXCHIP=a,b,c,d,
-   e.g. TEXCHIP=U15,U16,U14,U13 once the owner knows which chip is bank 0-3) */
-static char g_txchip[4][8];
-const char *txchip(int bank) { return g_txchip[bank & 3]; }
-
-const char *tex_bank_name(int bank)
-{
-    static char buf[4][48];
-    bank &= 3;
-    sprintf(buf[bank], "bank %d (s %s, t %s)%s%s", bank, (bank & 1) ? "odd" : "even",
-            (bank & 2) ? "odd" : "even", g_txchip[bank][0] ? " = chip " : "", g_txchip[bank]);
-    return buf[bank];
-}
-
-/* SOJ-40 256Kx16 DRAM (EM614163 and the like): pin of I/O0..15 */
-int tex_dq_pin(int bit)
-{
-    static const unsigned char dqpin[16] = { 2, 3, 4, 5, 7, 8, 9, 10, 31, 32, 33, 34, 36, 37, 38, 39 };
-    return dqpin[bit & 15];
-}
-
-/* TMU pin of TEX_DATA_<group>_<bit> (NETLIST.TXT, reference design). Which
-   group is which bank is not confirmed yet. */
-int tex_tmu_pin(int group, int bit)
-{
-    static const unsigned char tp[4][16] = {
-        { 52, 53, 54, 55, 56, 57, 59, 60, 61, 62, 64, 65, 66, 67, 69, 70 },
-        { 90, 91, 92, 93, 94, 95, 97, 98, 100, 101, 103, 104, 105, 106, 107, 108 },
-        { 71, 72, 74, 75, 76, 77, 79, 80, 81, 82, 84, 85, 86, 87, 88, 89 },
-        { 110, 111, 112, 113, 114, 115, 117, 118, 119, 120, 122, 123, 124, 125, 126, 127 } };
-    return tp[group & 3][bit & 15];
-}
-
 /* parts the owner already replaced (MOJO2.CFG: REPLACED=fbdram,txdram,
    fbi,tmu,dac). The health estimate and the ranking then stop blaming
    them, and the remaining suspects move up. */
@@ -918,13 +880,13 @@ void replaced_menu(void)
         "Frame buffer DRAM pins resoldered / reflowed",
         "TMU pins reflowed",
         "Texture DRAM pins resoldered / reflowed" };
-    int before = g_replaced, rbefore = g_reworked, cbefore = g_cold;
+    int before = g_replaced, rbefore = g_reworked, cbefore = g_cold, wbefore = g_card;
     for (;;) {
         int i, k, y = 2;
         char b[90];
         con_cls(A_NORM);
         con_fill(0, 0, 80, A_HEAD, ' ');
-        con_text(1, 0, A_HEAD, "MOJO2 " MOJO2_VERSION "  -  what was already done on this card");
+        con_text(1, 0, A_HEAD, "MOJO2 " MOJO2_VERSION "  -  this card: which one, and what was done to it");
         con_text(2, y++, A_MENU, "Tick what you have done. MOJO2 then stops blaming those parts and");
         con_text(2, y++, A_MENU, "the other suspects move up: a fault that stays the same after new");
         con_text(2, y++, A_MENU, "DRAMs or a reflow is evidence too.");
@@ -950,29 +912,52 @@ void replaced_menu(void)
                          g_cold == COLD_CHANGES  ? "[changes]    errors come, go or change rate" :
                                                     "[not tried]");
         con_text(6, y++, g_cold ? A_PASS : A_MENU, b);
-        y++;
-        con_text(2, y, A_KEY, "0"); con_text(6, y++, A_MENU, "Reset: nothing done (normal)");
+        con_text(2, y, A_KEY, "W");
+        sprintf(b, "Card wiring (chip names in the reports): %s%s", card_name(),
+                card_known() && !card_traced() ? " (assumed)" : "");
+        con_text(6, y++, card_known() ? A_PASS : A_WARN, b);
+        con_text(2, y, A_KEY, "0"); con_text(6, y++, A_MENU, "Reset: nothing done (normal), the card stays");
         con_text(2, y, A_KEY, "ESC"); con_text(6, y++, A_MENU, "Back to the menu");
         con_text(2, y++, A_DIM, "Saved to MOJO2.CFG at once. Tests already run: press R in the menu");
         con_text(2, y++, A_DIM, "for the summary with the new selection.");
         con_fill(0, con_rows() - 1, 80, A_BAR, ' ');
-        con_text(1, con_rows() - 1, A_BAR, "1-9 toggle   F freeze spray   0 reset   ESC back");
+        con_text(1, con_rows() - 1, A_BAR, "1-9 toggle   F freeze spray   W card wiring   0 reset   ESC back");
         con_goto(0, con_rows() - 1);
         k = wait_key();
         if (k == 27 || k == 13) break;
         if (k >= '1' && k <= '5') g_replaced ^= rp_names[k - '1'].bit;
         else if (k >= '6' && k < '6' + RW_N) g_reworked ^= rw_names[k - '6'].bit;
         else if (k == 'f' || k == 'F') g_cold = (g_cold + 1) % 3;
+        else if (k == 'w' || k == 'W') g_card = (g_card + 1) % card_count();
         else if (k == '0') { g_replaced = 0; g_reworked = 0; g_cold = COLD_UNKNOWN; }
         else continue;
         cfg_save();
     }
-    if (g_replaced != before || g_reworked != rbefore || g_cold != cbefore) {
+    if (g_replaced != before || g_reworked != rbefore || g_cold != cbefore || g_card != wbefore) {
         quiet_console = 1;
+        infol("MOJO2.CFG: card wiring %s\n", card_name());
         infol("MOJO2.CFG: replaced %s; reworked %s; %s\n", replaced_nice(), reworked_nice(), cold_nice());
         quiet_console = 0;
     }
 }
+
+/* "U9,U10,,3" -> four short names, empty = not known */
+static void cfg_names(const char *p, char o[4][8])
+{
+    int k = 0;
+    while (k < 4 && *p && *p != '\n' && *p != '\r') {
+        int n = 0;
+        while (*p == ' ') p++;
+        while (*p && *p != ',' && *p != '\n' && *p != '\r' && *p != ' ' && n < 7) o[k][n++] = *p++;
+        o[k][n] = 0;
+        while (*p && *p != ',' && *p != '\n') p++;
+        if (*p == ',') p++;
+        k++;
+    }
+}
+
+static char g_badcard[20];                       /* CARD= word MOJO2 does not know */
+const char *cfg_badcard(void) { return g_badcard; }
 
 void cfg_load(void)
 {
@@ -981,21 +966,15 @@ void cfg_load(void)
     int i;
     if (!f) return;
     while (fgets(line, sizeof(line), f)) {
-        if (!strnicmp(line, "FBCHIP=", 7))
-            sscanf(line + 7, "%d,%d,%d,%d", &g_fbchip[0], &g_fbchip[1], &g_fbchip[2], &g_fbchip[3]);
-        if (!strnicmp(line, "TEXCHIP=", 8)) {
-            char *p = line + 8;
-            int k = 0;
-            while (k < 4 && *p && *p != '\n' && *p != '\r') {
-                int n = 0;
-                while (*p == ' ') p++;
-                while (*p && *p != ',' && *p != '\n' && *p != '\r' && *p != ' ' && n < 7) g_txchip[k][n++] = *p++;
-                g_txchip[k][n] = 0;
-                while (*p && *p != ',' && *p != '\n') p++;
-                if (*p == ',') p++;
-                k++;
-            }
+        if (!strnicmp(line, "CARD=", 5)) {
+            char key[20];
+            if (sscanf(line + 5, "%19s", key) == 1 && !card_set(key)) strcpy(g_badcard, key);
         }
+        if (!strnicmp(line, "FBCHIP=", 7)) {
+            cfg_names(line + 7, g_fbname);
+            for (i = 0; i < 4; i++) if (!strcmp(g_fbname[i], "0")) g_fbname[i][0] = 0;   /* 0 = unknown */
+        }
+        if (!strnicmp(line, "TEXCHIP=", 8)) cfg_names(line + 8, g_txname);
         if (!strnicmp(line, "REPLACED=", 9))
             for (i = 0; i < (int)(sizeof(rp_names) / sizeof(rp_names[0])); i++)
                 if (strstr(strlwr(line + 9), rp_names[i].n)) g_replaced |= rp_names[i].bit;
@@ -1014,11 +993,16 @@ void cfg_load(void)
 void cfg_save(void)
 {
     FILE *f = fopen("MOJO2.CFG", "w");
+    int i;
     if (!f) return;
-    fprintf(f, "; MOJO2 settings\n; FBCHIP = physical position of the frame buffer DRAM for lane 0,1,2,3\n");
-    fprintf(f, "FBCHIP=%d,%d,%d,%d\n", g_fbchip[0], g_fbchip[1], g_fbchip[2], g_fbchip[3]);
-    fprintf(f, "; TEXCHIP = chip name (e.g. U15) of texture DRAM bank 0,1,2,3 (bank = s odd + 2 * t odd)\n");
-    fprintf(f, "TEXCHIP=%s,%s,%s,%s\n", g_txchip[0], g_txchip[1], g_txchip[2], g_txchip[3]);
+    fprintf(f, "; MOJO2 settings\n; CARD = whose chip names and wiring to use:");
+    for (i = 0; i < card_count(); i++) fprintf(f, "%s %s", i ? "," : "", card_key(i));
+    fprintf(f, "\nCARD=%s\n", card_key(g_card));
+    fprintf(f, "; For a card MOJO2 does not know: names found with the scope menu (S).\n");
+    fprintf(f, "; FBCHIP = frame buffer DRAM of lane 0,1,2,3: a name (U9) or a position (1-9)\n");
+    fprintf(f, "FBCHIP=%s,%s,%s,%s\n", g_fbname[0], g_fbname[1], g_fbname[2], g_fbname[3]);
+    fprintf(f, "; TEXCHIP = texture DRAM of bank 0,1,2,3 (bank = s odd + 2 * t odd)\n");
+    fprintf(f, "TEXCHIP=%s,%s,%s,%s\n", g_txname[0], g_txname[1], g_txname[2], g_txname[3]);
     fprintf(f, "; REPLACED = parts already replaced (fbdram,txdram,fbi,tmu,dac)\n");
     fprintf(f, "REPLACED=%s\n", replaced_text());
     fprintf(f, "; REWORKED = joints redone (fbipins,fbdrampins,tmupins,txdrampins)\n");
@@ -1290,7 +1274,7 @@ static void ia_report(Inter *ia, int print)
         }
         if (print) {
             out("    lane %d bit %2d = %s I/O%d: wrong in %4.1f%% of 0s, %4.1f%% of 1s\n",
-                l, b, fbchip(l), b, r0 * 100, r1 * 100);
+                l, b, fbchip(l), fb_io(l, b), r0 * 100, r1 * 100);
             if (R.ia_p[R.ia_n] >= 0) {
                 int pl = R.ia_p[R.ia_n] >> 4, pb = R.ia_p[R.ia_n] & 15;
                 double (*mm)[2] = R.ia_m[R.ia_n];
@@ -1298,7 +1282,7 @@ static void ia_report(Inter *ia, int print)
                 out("                    wrote 0:       %5.1f%%    %5.1f%%\n", mm[0][0] * 100, mm[0][1] * 100);
                 out("                    wrote 1:       %5.1f%%    %5.1f%%\n", mm[1][0] * 100, mm[1][1] * 100);
                 out("      -> lane %d bit %d and lane %d bit %d INTERFERE\n"
-                    "         (%s I/O%d and %s I/O%d)\n", l, b, pl, pb, fbchip(l), b, fbchip(pl), pb);
+                    "         (%s I/O%d and %s I/O%d)\n", l, b, pl, pb, fbchip(l), fb_io(l, b), fbchip(pl), fb_io(pl, pb));
                 if (pl == l || (pl & 1) == (l & 1))
                     out("         (same 32-bit CPU word: PCI AD%d and AD%d)\n",
                         (l & 1) * 16 + b, (pl & 1) * 16 + pb);
@@ -1473,7 +1457,7 @@ static void gate_test(void)
             if (d > bd) { sd2 = bd; second = best; bd = d; best = j; }
             else if (d > sd2) { sd2 = d; second = j; }
         }
-        out("    lane %d bit %d (%s, AD%d)%s: wrong in %.1f%% of %lu such writes\n", vl, vb,
+        out("    lane %d bit %d (%s, AD%d)%s:\n      wrong in %.1f%% of %lu such writes\n", vl, vb,
             fbchip(vl), (vl & 1) * 16 + vb,
             gt.pv[v] >= 0 ? " where it differs from its partner" : " holding the failing value",
             base * 100, gt.nb[v]);
@@ -1884,7 +1868,7 @@ void t_fb(void)
         }
         if (R.fb_alias_buf > 16) { out("    aliasing: front and back buffer share cells (%d hits)\n", R.fb_alias_buf); any = 1; }
         if (any) out("    -> a DRAM address line (MA0-MA8), RAS or CAS is open/shorted:\n"
-                     "       check the 100R arrays RP17/RP18 and the FBI address pins.\n");
+                     "       check the RAS/CAS series arrays and the FBI address pins.\n");
         else if (!R.fbdata.pass) out("    -> errors follow the data-line faults above\n");
         else out("    -> scattered cell errors: weak DRAM, refresh, or power noise\n");
         bridge_report("bit ", &R.fb_ka, &R.fb_jb);
@@ -2166,32 +2150,6 @@ static double wp_rate(int f, int a) { return rate(R.wp_ade[f][a], R.wp_adn[f][a]
 int fbi_drawn_fails_4b(void)
 {
     return R.wpath.ran && ((R.gb_e && R.gb_lanespec) || (R.ff_e && R.ff_lanespec));
-}
-
-/* frame buffer data line of lane/bit: net, FBI pin, DRAM and its pin
-   (reference design, see NETLIST.TXT; DRAM U-numbers not confirmed) */
-void fb_dq_short(int lane, int bit, char *buf)
-{
-    char t[100];
-    int fp = 0, dp = 0;
-    fb_dq_name(lane, bit, t);
-    sscanf(strstr(t, "FBI pin ") + 8, "%d", &fp);
-    sscanf(strstr(t, ") pin ") + 6, "%d", &dp);
-    sprintf(buf, "lane %d bit %d = FBI pin %d / FB-%c pin %d", lane, bit, fp, 'A' + (lane & 3), dp);
-}
-
-void fb_dq_name(int lane, int bit, char *buf)
-{
-    static const unsigned char fbipin[64] = {
-        27, 28, 29, 30, 31, 33, 34, 35, 36, 37, 38, 40, 42, 43, 44, 45,
-        46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 58, 60, 61, 62, 63,
-        64, 65, 66, 67, 68, 69, 71, 72, 73, 74, 75, 77, 79, 80, 81, 82,
-        83, 84, 85, 86, 87, 88, 89, 90, 91, 93, 95, 97, 99, 100, 101, 102 };
-    static const unsigned char dqpin[16] = { 2, 3, 4, 5, 7, 8, 9, 10, 31, 32, 33, 34, 36, 37, 38, 39 };
-    static const char *ref[4] = { "U9", "U6", "U8", "U7" };
-    int n = (lane & 3) * 16 + (bit & 15);
-    sprintf(buf, "FB_DATA_%d: FBI pin %d, DRAM FB-%c (%s?) pin %d = I/O%d", n, fbipin[n],
-            'A' + (lane & 3), ref[lane & 3], dqpin[bit & 15], bit & 15);
 }
 
 /* 2.7: when (nearly) every bit of every lane fails, every AD line "follows"
@@ -3334,11 +3292,11 @@ static int tsh_report(void)
     if (!R.tsh_n) return 0;
     sub("shorted texture data lines (per DRAM bank, partner within the 2x2 footprint)");
     for (i = 0; i < R.tsh_n; i++) {
-        out("    %s I/O%d takes the value of %s I/O%d\n"
-            "      in %lu of %lu errors\n",
-            tex_bank_name(R.tsh_bank[i]), R.tsh_bit[i],
-            R.tsh_pbank[i] == R.tsh_bank[i] ? "its own" : tex_bank_name(R.tsh_pbank[i]), R.tsh_pbit[i],
-            R.tsh_fol[i], R.tsh_err[i]);
+        out("    %s: I/O%d takes the value of\n"
+            "      %s I/O%d in %lu of %lu errors\n",
+            tex_bank_name(R.tsh_bank[i]), tex_io(R.tsh_bank[i], R.tsh_bit[i]),
+            R.tsh_pbank[i] == R.tsh_bank[i] ? "its own" : tex_bank_name(R.tsh_pbank[i]),
+            tex_io(R.tsh_pbank[i], R.tsh_pbit[i]), R.tsh_fol[i], R.tsh_err[i]);
         tsh_check(i);
         out("      check (block 0 rewritten): the two differ in %lu texels, %lu read wrong:\n"
             "      both read 1: %lu   both read 0: %lu   I/O%d took the other's value: %lu,\n"
@@ -3348,33 +3306,40 @@ static int tsh_report(void)
     }
     for (i = 0; i < R.tsh_n; i++) {
         int same = R.tsh_pbank[i] == R.tsh_bank[i];
-        int pa = tex_dq_pin(R.tsh_bit[i]), pb = tex_dq_pin(R.tsh_pbit[i]);
+        int pa = tex_dq_pin(R.tsh_bank[i], R.tsh_bit[i]), pb = tex_dq_pin(R.tsh_pbank[i], R.tsh_pbit[i]);
+        int ia = tex_io(R.tsh_bank[i], R.tsh_bit[i]), ib = tex_io(R.tsh_pbank[i], R.tsh_pbit[i]);
         double rate = R.tsh_diff[i] ? 100.0 * R.tsh_fail[i] / R.tsh_diff[i] : 0.0;
         const char *kind = R.tsh_kind[i] == TSH_OR ? "1 wins (wired-OR)" :
                            R.tsh_kind[i] == TSH_AND ? "0 wins (wired-AND)" :
                            R.tsh_kind[i] == TSH_FOLLOW ? "one copies the other" : "mixed results";
         if (same) {
-            res(0, "SHORT in %s: I/O%d <-> I/O%d, %s,\n"
-                   "         wrong in %.0f%% of the texels where the two differ%s\n",
-                tex_bank_name(R.tsh_bank[i]), R.tsh_bit[i], R.tsh_pbit[i], kind, rate,
-                rate >= 99.0 ? " (a hard short)" : rate >= 20.0 ? "" : " (a leak, not a hard short)");
+            if (txchip_sure(R.tsh_bank[i]))
+                res(0, "SHORT: %s, I/O%d and I/O%d shorted (texture DRAM, bank %d)\n",
+                    txchip(R.tsh_bank[i]), ia, ib, R.tsh_bank[i]);
+            else
+                res(0, "SHORT in the texture DRAM of %s: I/O%d and I/O%d\n",
+                    tex_bank_name(R.tsh_bank[i]), ia, ib);
+            out("         %s, wrong in %.0f%% of the texels where the two differ%s\n", kind, rate,
+                rate >= 99.0 ? "\n         (a hard short)" : rate >= 20.0 ? "" : "\n         (a leak, not a hard short)");
             out("    -> DRAM pins %d and %d of that chip%s\n", pa, pb,
                 (pa - pb == 1 || pb - pa == 1) ? " - NEIGHBOURS: solder bridge, a lifted\n"
                 "       pad or debris UNDER the chip, flux residue" : ": two traces that touch, a via");
-            out("       TMU end (netlist, group not confirmed): pins %d/%d, %d/%d, %d/%d or %d/%d\n",
-                tex_tmu_pin(0, R.tsh_bit[i]), tex_tmu_pin(0, R.tsh_pbit[i]),
-                tex_tmu_pin(1, R.tsh_bit[i]), tex_tmu_pin(1, R.tsh_pbit[i]),
-                tex_tmu_pin(2, R.tsh_bit[i]), tex_tmu_pin(2, R.tsh_pbit[i]),
-                tex_tmu_pin(3, R.tsh_bit[i]), tex_tmu_pin(3, R.tsh_pbit[i]));
-            out("       Card OUT: ohms between pins %d and %d on each texture DRAM. The one\n"
-                "       that reads low (others: open / kOhm-MOhm) is %s.\n", pa, pb,
-                txchip(R.tsh_bank[i])[0] ? txchip(R.tsh_bank[i]) : "the chip");
+            out("       TMU end of the two lines: pins %s\n",
+                tex_tmu_pins(R.tsh_bank[i], R.tsh_bit[i], R.tsh_pbit[i]));
+            if (txchip_sure(R.tsh_bank[i]) == 2)
+                out("       Card OUT: ohms between pins %d and %d of %s. Low = confirmed (the\n"
+                    "       same two pins on the other texture DRAMs: open or kOhm-MOhm).\n", pa, pb,
+                    txchip(R.tsh_bank[i]));
+            else
+                out("       Card OUT: ohms between pins %d and %d on each texture DRAM. The one\n"
+                    "       that reads low (others: open / kOhm-MOhm) is it.%s%s\n", pa, pb,
+                    txchip_sure(R.tsh_bank[i]) ? "\n       Start with " : "",
+                    txchip_sure(R.tsh_bank[i]) ? txchip(R.tsh_bank[i]) : "");
         } else {
             res(0, "SHORT between two texture DRAMs: %s I/O%d\n"
-                   "         <-> %s I/O%d,\n"
+                   "         and %s I/O%d,\n"
                    "         %s, wrong in %.0f%% of the texels where they differ\n",
-                tex_bank_name(R.tsh_bank[i]), R.tsh_bit[i], tex_bank_name(R.tsh_pbank[i]), R.tsh_pbit[i],
-                kind, rate);
+                tex_bank_name(R.tsh_bank[i]), ia, tex_bank_name(R.tsh_pbank[i]), ib, kind, rate);
             out("    -> pin %d of one chip and pin %d of the other: their traces or vias\n"
                 "       touch (damage, debris, a scratch). Card OUT: ohms between the two\n"
                 "       pins on every pair of texture DRAMs; the pair that reads low is it.\n", pa, pb);

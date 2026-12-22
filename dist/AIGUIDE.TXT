@@ -4,7 +4,7 @@ For: Claude (or another AI agent) working on a DOS PC with a 3dfx
 Voodoo Graphics (Voodoo1, SST-1) card, together with a human who has a
 multimeter, an oscilloscope and a soldering station.
 Plain ASCII, 8.3 file name, so it can be read on the DOS machine itself.
-Covers MOJO2 2.12. Keep it in sync with README.MD / README.TXT.
+Covers MOJO2 2.13. Keep it in sync with README.MD / README.TXT.
 
 0. GROUND RULES
 ---------------
@@ -33,9 +33,13 @@ Covers MOJO2 2.12. Keep it in sync with README.MD / README.TXT.
   MOJO2               interactive menu (needs a human at the keyboard)
   MOJO2 /AUTO /SIM:fblane:1:7   simulated fault - results are NOT real
 Logs: MOJO2.LOG (everything), M2INIT.LOG (3dfx init messages).
-Lane-to-chip names come from MOJO2.CFG: FBCHIP=a,b,c,d (physical chip
-number of lane 0..3). If it is wrong or missing, reports say "lane-1
-chip". Fix it with menu S -> 4 (lane identify, needs a scope) and S -> L.
+Chip names come from MOJO2.CFG. CARD=refboard (3Dfx reference board
+600-0012-04, wiring traced) or CARD=monster3d (assumed, names marked
+"?"): menu C, key W. Section 2 of the log says which card is set. ASK
+which card it is before you trust a U-number: a wrong CARD= names the
+wrong chip. No card set: reports say "lane-1 chip" / "bank-0 chip"; then
+FBCHIP=a,b,c,d (lane 0..3) and TEXCHIP=a,b,c,d (bank 0..3) can hold names
+found with menu S -> 4 / S -> 5 (scope) or S -> B (multimeter).
 Interactive-only tools (need the human):
   S -> 9  live frame buffer error monitor (beeps on errors) - use with
           freeze spray, hot air, pressing on chips
@@ -43,6 +47,10 @@ Interactive-only tools (need the human):
           scope the DQ pin on each DRAM, the one that does not follow is
           the bad one
   S -> 4  lane identify (which physical chip is lane 0..3)
+  S -> B  TEX bank level: one texture bank all 1s, the rest 0. Multimeter,
+          DC volts, card running: the texture DRAM whose data pins read
+          clearly higher is that bank. Probe pins 3, 4, 8, 9; never 1, 6,
+          20 (+5 V). Keys 0-3 change the bank
   V       test patterns on the monitor (human must describe the picture);
           keys I/O (video clock delays), F (filter), Q (memory FIFO on/off);
           output is always 16 bpp. Each pattern is read back (logged).
@@ -170,7 +178,8 @@ Interactive-only tools (need the human):
 6  TMU link    TMU does not answer: TMU clock pin 186, reset pin 208, TMU
                power, FT bus. Constants wrong: a TF line.
 7  Texture     Same lanes/bits as section 4 = not the TMU (see 2.).
-               2.10: data table per BANK. "SHORT in bank N: I/Oa <-> I/Ob"
+               Data table per BANK. "SHORT: U1, I/Oa and I/Ob shorted" (or
+               "SHORT in the texture DRAM of bank N" without CARD=)
                = two data lines of one texture DRAM touch; the check line
                says how they read when written differently (1 wins / 0
                wins / one copies the other) and how often. Neighbouring
@@ -277,12 +286,14 @@ Frame buffer lane -> DRAM (reference design): lane n bit b = FB_DATA_(16n+b)
   = I/O b of chip FB-A/B/C/D (n = 0/1/2/3). FBI data pins: lane 0 = 27-45,
   lane 1 = 46-63, lane 2 = 64-82, lane 3 = 83-102. Example: lane 1 bit 7 =
   FBI 53 = FB-B pin 10. RAMDAC D0-D7 = FB_DATA_3..10 (shared lines).
-Traced on a real 3Dfx reference board (600-0012-04, chips U1-U12): all data
+CARD=refboard: 3Dfx reference board (600-0012-04, chips U1-U12), traced: data
   lines straight, as above. Lanes 0/1/2/3 = U9/U10/U11/U12. TMU pins 52-70
-  = U1, 90-108 = U2, 71-89 = U3, 110-127 = U4. Texture bank 0 = U1, bank 1
-  = U2 (inferred), banks 2 and 3 = U3 and U4 (order open). About 47 ohm
+  = U1, 90-108 = U2, 71-89 = U3, 110-127 = U4. Texture bank 0/1/2/3 =
+  U1/U2/U3/U4 (0 and 3 confirmed, 1 and 2 inferred). About 47 ohm
   from FBI / TMU to the DRAM pin is normal there (series resistors).
+Which TMU pins are which bank is decided inside the TMU: same on every card.
 NETLIST.TXT (same folder) lists every net: chip, pin, name, probe point.
+  Its U-numbers are the reference board's; the Monster 3D's are in a table.
 FBI pin 209 = PCI_CLK, 210 = VCC (one forum image has them swapped).
 TMU: clock pin 186, reset pin 208. TMU VCC pins: 15 27 31 43 58 73 78
   96 109 116 128 140 143 153 163 173 183 187 203.

@@ -268,16 +268,7 @@ B10 Twin-lane rule   [DONE in 2.6; factor raised 3 -> 6 in 2.8 after the
     - The menu's title line fits into 80 columns.
     Memory chips traced on a real card (3dfx reference board 600-0012-04,
     22 Dec 2026): all 128 data lines are straight, see docs/WIRING.md.
-    Open: use it in MOJO2, NETLIST.TXT and the board view, so a finding can
-    say "U1, I/O12 and I/O13 shorted":
-    - One data file (docs/wiring/refboard-600-0012-04.csv holds the
-      readings) that generates the board view, NETLIST.TXT and the C table.
-    - The pin tables in src/tests.c already match this card. Only the chip
-      names do not: fb_dq_name prints the Monster 3D's U9 U6 U8 U7, and
-      the texture messages list all four TMU groups as candidates.
-    - Card choice in MOJO2.CFG (reference board / Monster 3D / unknown).
-    - Redraw the board view with this card's layout (needs photos).
-    - Texture bank of U3 and U4: 2 and 3, order still open.
+    Used by MOJO2, NETLIST.TXT and the board view since 2.13.
 
 2.12 (22 Dec 2026): frame buffer sizing "0 MB" on a good card
     Section 2 failed now and then on a healthy reference board (P2B, 440BX,
@@ -298,3 +289,24 @@ B10 Twin-lane rule   [DONE in 2.6; factor raised 3 -> 6 in 2.8 after the
       clock change failed halfway and MOJO2 left the FBI held in graphics
       reset ("fbiInit0 00001c16" before the next init, now 00001c10).
     - Checked on that card: 6 full runs, menu and menu V, all clean.
+
+2.13 (22 Dec 2026): chip names from the traced wiring
+    - docs/wiring/ (cards.json + one CSV per card) is the only place where
+      the memory wiring is written down. docs/boardview/build.py checks it
+      (every pin once, pinout, TEX byte rule) and generates src/wiretab.h,
+      NETLIST.TXT and the board view.
+    - Card choice: menu C, W / CARD= in MOJO2.CFG. "SHORT: U1, I/O12 and
+      I/O13 shorted" on the reference board, 'U15?' on the Monster 3D
+      (assumed), "bank-0 chip" when no card is chosen. FBCHIP= takes names.
+    - TMU end of a texture line: only the pins that are possible for the
+      bank, no longer all four groups.
+    - Board view: 3Dfx reference board as the default layout (positions
+      measured from a photo), Monster 3D as the second one.
+    - Scope menu B: find the chip of a texture bank with a multimeter.
+    - Tests and rules unchanged: same verdicts and numbers as 2.12.
+    - Texture bank of U4 measured with menu S -> B on the reference board:
+      4.3 V at pin 3 with bank 3, 0 V with banks 0, 1, 2. So U4 = bank 3 and
+      U3 = bank 2 (left over). TMU data group n = bank n, on every card.
+    Open: one reading at U3 or U2 pin 3 would turn "likely" into confirmed
+    for both (edit tmu_banks in docs/wiring/cards.json).
+    Trace the Monster 3D's memory chips (docs/wiring/monster3d-assumed.csv).

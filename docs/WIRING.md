@@ -9,6 +9,9 @@ TMU 500-0004-02 (U6), RAMDAC ICS5342-3 (U7), EliteMT 256K x 16 DRAMs in SOJ-40.
 Other cards number their chips differently and may be wired differently.
 
 Every single line, with its reading: [`wiring/refboard-600-0012-04.csv`](wiring/refboard-600-0012-04.csv).
+MOJO2, `NETLIST.TXT` and the board view are generated from that file: after a change run
+`python3 docs/boardview/build.py`. It refuses data that cannot be right (a pin used twice, a
+pin the pinout does not allow, a texture byte spread over both halves of a chip).
 
 ## Which chip is which
 
@@ -58,18 +61,32 @@ MOJO2 reports texture faults by bank: bank = (s odd) + 2 x (t odd).
 |---|---|---|
 | U1 | 0 | Confirmed: the shorted pins 36/37 repaired on 21 December were on U1, and MOJO2 reported bank 0 |
 | U2 | 1 | Inferred: it shares its CAS lines with U1. One CPU write holds two texels of the same row, and RAS and WE are common, so chips that share CAS should hold the same rows |
-| U3, U4 | 2 and 3 | **Open which is which.** A meter cannot show it |
+| U3 | 2 | Inferred: the bank left over. U3 shares its CAS lines with U4, and U4 is bank 3 |
+| U4 | 3 | Confirmed with a multimeter on the running card, 22 December 2026 (see below) |
 
-To settle U3 / U4: scope menu `S -> 5` (needs an oscilloscope), or a run with a known fault on one data line
-of U3 (the shorted-lines test then names its bank).
+The bank is decided inside the TMU, so this holds for every card: TMU data group n = bank n.
+
+How U4 was measured: MOJO2 menu `S`, key `B` (TEX bank level) holds one bank at all 1s and
+the others at 0 while the TMU reads them. DC volts at U4 pin 3 (I/O1), against GND:
+
+| Bank held high | 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| U4 pin 3 | 0 V | 0 V | 0 V | **4.3 V** |
+
+U1 = 0 and U4 = 3 are measured facts. That U2 = 1 and U3 = 2 (and not the other way round)
+rests on the CAS pairs. The same reading at U3 pin 3 (high with bank 2) or U2 pin 3 (high
+with bank 1) would confirm both at once. Safe pins are 3, 4, 8 and 9: their neighbours are
+data pins of the same level. Pins 1, 6 and 20 are +5 V.
+
+With an oscilloscope, `S -> 5` does the same with a toggling signal.
 
 ## What was not measured
 
 - Address lines, RAS, WE and OE.
 - The FBI pins of FB_DATA_3-13 themselves. These 11 lines were measured from the
   RAMDAC pins to U9; which FBI pin drives them comes from the FBI pinout.
-- The Diamond Monster 3D. The chip numbers in the board view and in `NETLIST.TXT`
-  belong to that card, and which of them holds which lane or group is still a guess.
+- The Diamond Monster 3D. [`wiring/monster3d-assumed.csv`](wiring/monster3d-assumed.csv)
+  holds what is assumed for it; MOJO2 and the board view mark those names with `?`.
 
 Readings marked `confirmed` in the CSV were confirmed at the bench as correct without
 an exact number; the expected value is entered.

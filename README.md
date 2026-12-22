@@ -281,26 +281,28 @@ tell case 1 from case 2.
 ### Board view: which pin to probe
 
 [`docs/voodoo1-boardview.html`](docs/voodoo1-boardview.html) is an interactive
-board view of a Voodoo1, drawn in the layout of a Diamond Monster 3D. Open it in
-a browser. It shows every pin of the FBI, TMU, RAMDAC, all eight DRAMs, the
-video switch (on the back of the card) and both sides of the PCI edge, with pin
-names when you zoom in. Hover a pin to light up its net, draw lines to every
-connected pin and list them; click it to keep it selected and read the notes
-from the schematics and the easiest probe point; click the net name to see the
+board view of a Voodoo1. Open it in a browser. It comes up in the layout of the 3Dfx
+reference board (600-0012-04); a button switches to the Diamond Monster 3D. It shows
+every pin of the FBI, TMU, RAMDAC, all eight DRAMs, the video switch and both sides of
+the PCI edge, with pin names when you zoom in. Hover a pin to light up its net, draw
+lines to every connected pin and list them; click it to keep it selected and read the
+notes from the schematics and the easiest probe point; click the net name to see the
 whole net. You can search for `FBI 53`, `U9 2`, `AD23`, `B27`, `GRX_CLK` or a
 MOJO2 result like `lane 1 bit 7`. A cross-check section lists where the source
 documents agree and disagree.
 
-`dist/NETLIST.TXT` is the same netlist as plain text, for the DOS machine. The
-netlist lives in `docs/boardview/netlist.py`; `python3 build.py` in that folder
-regenerates both files. Both use the Diamond Monster 3D's chip numbers, and which of
-that card's memory chips carries which lane or bank is still a guess and marked as
-unconfirmed.
+`dist/NETLIST.TXT` is the same netlist as plain text, for the DOS machine, with the
+chip numbers of the reference board and a table of the Monster 3D's.
 
-On the 3Dfx reference board (600-0012-04) all 128 memory data lines were traced on a
-real card: every line is wired straight, U9-U12 are frame buffer lanes 0-3 and U1-U4
-the four texture chips. See [`docs/WIRING.md`](docs/WIRING.md). The board view and
-MOJO2 do not use this yet.
+On the reference board all 128 memory data lines were traced on a real card: every line
+is wired straight, U9-U12 are frame buffer lanes 0-3 and U1-U4 the four texture chips.
+See [`docs/WIRING.md`](docs/WIRING.md). On the Monster 3D it is still a guess which
+memory chip carries which lane or bank; those names carry a `?`.
+
+**Tell MOJO2 which card you have:** menu `C`, key `W` (stored in `MOJO2.CFG` as
+`CARD=refboard` or `CARD=monster3d`). The reports then name the chip, for example
+"U1, I/O12 and I/O13 shorted". Without it they say "lane-1 chip" or "bank-0 chip",
+because the same number can be a different chip on another card.
 
 ### Picture problems: menu V
 
@@ -543,12 +545,12 @@ dosbox-x -conf test/dosbox-x.conf          # runs dist/MOJO2.EXE on an emulated 
 | Path | Contents |
 |---|---|
 | `dist/` | Files for the DOS PC: `README.TXT`, `AIGUIDE.TXT`, `NETLIST.TXT`, `LICENSE.TXT`; the build puts `MOJO2.EXE` here |
-| `src/` | MOJO2 source (`tests.c` tests, `mojo2.c` menu + verdict, `health.c` health estimate rules, `hw.c` hardware helpers, `console.c`) |
+| `src/` | MOJO2 source (`tests.c` tests, `mojo2.c` menu + verdict, `health.c` health estimate rules, `hw.c` hardware helpers, `wiring.c` chip names and pins, `console.c`) |
 | `sst1/`, `inc/` | 3dfx SST-1 init / fxpci source and headers |
 | `licenses/` | Licence texts of the third-party parts |
 | `docs/` | Board view and `BACKLOG.TXT` (development notes and planned work) |
-| `docs/WIRING.md`, `docs/wiring/` | Memory wiring traced on a real 3Dfx reference board: summary and one line per connection |
-| `docs/boardview/` | Netlist (`netlist.py`), page template and build script for the board view |
+| `docs/WIRING.md`, `docs/wiring/` | Memory wiring per card: `cards.json` and one CSV per card (one line per connection). The only place where it is written down |
+| `docs/boardview/` | Netlist (`netlist.py`), card layouts (`board_*.py`), page template. `python3 build.py` checks the wiring and generates the board view, `NETLIST.TXT` and `src/wiretab.h` |
 | `samples/` | Example logs: healthy, simulated faults, real cards (`monster3d/` corroded Monster 3D up to the FBI swap, `miro/` miroHiScore 3D 6 MB, `8mb_mod/` 8 MB card with clip-on memory) |
 | `test/` | DOSBox-X configuration for testing |
 
@@ -561,28 +563,30 @@ the log showed that exactly the texels with **s even and t even** failed, every
 one of them where bits 12 and 13 differed (then both read 1), and no other
 texel: one texture DRAM with I/O12 and I/O13 (pins 36 and 37) shorted. The
 cause was a lifted pad touching the neighbouring pin, hidden under the chip;
-lifting the chip and cleaning the area fixed the card. 2.10 reports this
-directly:
+lifting the chip and cleaning the area fixed the card. Since 2.10 MOJO2 finds this
+by itself, and 2.13 names the chip (here with `CARD=refboard`):
 
 ```
 -- shorted texture data lines (per DRAM bank, partner within the 2x2 footprint)
-    bank 0 (s even, t even) I/O12 takes the value of its own I/O13
-      in 131290 of 131290 errors
+    bank 0 (s even, t even) = U1: I/O12 takes the value of
+      its own I/O13 in 131290 of 131290 errors
       check (block 0 rewritten): the two differ in 8278 texels, 8278 read wrong:
       both read 1: 8278   both read 0: 0   I/O12 took the other's value: 4169,
       I/O13 took the other's value: 4109
-  [FAIL] SHORT in bank 0 (s even, t even): I/O12 <-> I/O13, 1 wins (wired-OR),
-         wrong in 100% of the texels where the two differ (a hard short)
+  [FAIL] SHORT: U1, I/O12 and I/O13 shorted (texture DRAM, bank 0)
+         1 wins (wired-OR), wrong in 100% of the texels where the two differ
+         (a hard short)
     -> DRAM pins 36 and 37 of that chip - NEIGHBOURS: solder bridge, a lifted
        pad or debris UNDER the chip, flux residue
-       TMU end (netlist, group not confirmed): pins 66/67, 105/106, 86/87 or 124/125
-       Card OUT: ohms between pins 36 and 37 on each texture DRAM. The one
-       that reads low (others: open / kOhm-MOhm) is the chip.
+       TMU end of the two lines: pins 66/67
+       Card OUT: ohms between pins 36 and 37 of U1. Low = confirmed (the
+       same two pins on the other texture DRAMs: open or kOhm-MOhm).
 ```
 
-(Reproduce it with `/SIM:texshort:0:12:13`.) Which physical chip is bank 0-3:
-scope menu `S -> 5` (TEX bank identify); store the names in `MOJO2.CFG` as
-`TEXCHIP=U15,U16,U14,U13` and the reports use them.
+(Reproduce it with `/SIM:texshort:0:12:13`.) On a card MOJO2 does not know, the scope
+menu finds the chip of a texture bank: `S -> B` with a multimeter, `S -> 5` with a
+scope. Store the names in `MOJO2.CFG` as `TEXCHIP=U1,U2,U3,U4` (bank 0-3) and the
+reports use them.
 
 ## Limitations / roadmap
 

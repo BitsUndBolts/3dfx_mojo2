@@ -23,7 +23,7 @@
 #include <sst1vid.h>
 #include <sst1init.h>
 
-#define MOJO2_VERSION "2.12"
+#define MOJO2_VERSION "2.13"
 #define XY_ONE (1 << SST_XY_FRACBITS)
 #define ST_ONE (1L << SST_ST_FRACBITS)
 
@@ -315,10 +315,6 @@ enum { TXU_NOTRIED = 0, TXU_WORKS, TXU_MOSTLY, TXU_ALIAS, TXU_NONE, TXU_STALL };
 /* 2.10: how two shorted texture data lines read when written differently */
 enum { TSH_OR = 1, TSH_AND, TSH_FOLLOW, TSH_MIXED };
 int tex_bank(int s, int t);                     /* texture DRAM bank of texel s,t   */
-const char *tex_bank_name(int bank);            /* "bank 0 (s even, t even)"       */
-const char *txchip(int bank);                   /* MOJO2.CFG TEXCHIP name or ""    */
-int tex_dq_pin(int bit);                        /* SOJ-40 pin of I/O bit           */
-int tex_tmu_pin(int group, int bit);            /* netlist guess, group = TEX 0-3  */
 /* texture shift test: which side holds the error? */
 enum { TS_UNKNOWN = 0, TS_CLEAN, TS_TEXEL, TS_SCREEN, TS_MIXED };
 extern Results R;
@@ -343,7 +339,6 @@ void t_sweep_delays(void);
 void t_clock_sweep(void);
 void t_pci_after(void);
 void live_monitor(void);
-extern int g_fbchip[4];
 enum { RP_FBDRAM = 1, RP_TXDRAM = 2, RP_FBI = 4, RP_TMU = 8, RP_DAC = 16 };
 extern int g_replaced;
 const char *replaced_text(void);
@@ -357,9 +352,9 @@ int  rv_same_signature(int *k1, int *k2);       /* 4c: same bit + deciders on 2 
 int  rv_deciders_far(int k);                    /* deciding bits not neighbour pins   */
 const char *replaced_nice(void);
 void replaced_menu(void);
-const char *fbchip(int lane);
 void cfg_load(void);
 void cfg_save(void);
+const char *cfg_badcard(void);                  /* CARD= word MOJO2 does not know */
 void bit_toggle(int buf, int odd, int bit);
 int  read_tmu_config(FxU32 tmuInit1, FxU32 *cfg, FxU16 px[16], int sel);
 void verdict(void);
@@ -367,8 +362,6 @@ void health_report(void);
 void health_summary(void);
 void result_page(long secs);
 int  fbi_drawn_fails_4b(void);
-void fb_dq_name(int lane, int bit, char *buf);
-void fb_dq_short(int lane, int bit, char *buf);
 int  wp_line_text(int ad, char *buf);
 int  pt_ramp_major(void);
 unsigned long pt_ratio(void);
@@ -377,6 +370,29 @@ void run_all(void);
 /* visual + scope (mojo2.c / vis.c) */
 void visual_menu(void);
 void scope_menu(void);
+
+/* ---------------- card wiring: chip names and pins (wiring.c) ---------------- */
+extern int g_card;                              /* 0 = not chosen                  */
+extern char g_fbname[4][8], g_txname[4][8];     /* MOJO2.CFG FBCHIP= / TEXCHIP=    */
+int  card_count(void);
+const char *card_key(int c);                    /* MOJO2.CFG CARD= word            */
+const char *card_name(void);
+int  card_known(void);
+int  card_traced(void);                         /* the table was measured, not assumed */
+int  card_set(const char *key);
+int  fb_fbi_pin(int lane, int bit);
+int  fb_dq_pin(int lane, int bit);              /* pin of the frame buffer DRAM    */
+int  fb_io(int lane, int bit);                  /* its I/O number                  */
+int  fbchip_sure(int lane);                     /* 0 no name, 1 assumed, 2 sure    */
+const char *fbchip(int lane);                   /* "U9", "U9?", "lane-0 chip"      */
+void fb_dq_name(int lane, int bit, char *buf);
+void fb_dq_short(int lane, int bit, char *buf);
+int  tex_dq_pin(int bank, int bit);             /* pin of the texture DRAM         */
+int  tex_io(int bank, int bit);
+int  txchip_sure(int bank);
+const char *txchip(int bank);                   /* "U1", "U3 or U4", "bank-0 chip" */
+const char *tex_bank_name(int bank);            /* "bank 0 (s even, t even) = U1"  */
+const char *tex_tmu_pins(int bank, int b1, int b2);
 
 /* sim helpers */
 FxU16 sim_tex_texel(FxU32 addr, int s, FxU16 v);

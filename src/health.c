@@ -170,28 +170,16 @@ int rv_same_signature(int *k1, int *k2)
     return 0;
 }
 
-static void dq_pins(int lane, int bit, int *fp, int *dp)
-{
-    char t[100];
-    const char *q;
-    *fp = *dp = -100;
-    fb_dq_name(lane, bit, t);
-    if ((q = strstr(t, "FBI pin ")) != 0) sscanf(q + 8, "%d", fp);
-    if ((q = strstr(t, ") pin ")) != 0) sscanf(q + 6, "%d", dp);
-}
-
 /* the bits that decide (value map) sit on neither neighbour pin of the
    failing line, at the FBI and at the DRAM: no bridge to a neighbour */
 int rv_deciders_far(int k)
 {
-    int lane = R.rv_vb[k] >> 4, bit = R.rv_vb[k] & 15, fp, dp, i;
-    dq_pins(lane, bit, &fp, &dp);
-    if (fp < 0 || dp < 0) return 0;
+    int lane = R.rv_vb[k] >> 4, bit = R.rv_vb[k] & 15, i;
+    int fp = fb_fbi_pin(lane, bit), dp = fb_dq_pin(lane, bit);
     for (i = 0; i < 3; i++) {
-        int b = R.rv_ib[k][i], f2, d2;
+        int b = R.rv_ib[k][i];
         if (b < 0 || b > 15 || R.rv_inf[k][i] < 0.1) continue;
-        dq_pins(lane, b, &f2, &d2);
-        if (abs(f2 - fp) <= 1 || abs(d2 - dp) <= 1) return 0;
+        if (abs(fb_fbi_pin(lane, b) - fp) <= 1 || abs(fb_dq_pin(lane, b) - dp) <= 1) return 0;
     }
     return 1;
 }

@@ -5,7 +5,7 @@ clockwise by `rot` degrees and moved to (x, y):
   qfp  : pin 1 at the top-left corner, counter-clockwise (left side down first)
   plcc : pin 1 at the middle of the top side, counter-clockwise
   dual : vertical body, pin 1 top-left, 1..n down the left, n+1..2n up the right
-Units are photo pixels of the Monster 3D front photo (about 10 px per mm).
+Units: about 10 per mm (see board_<card>.py).
 """
 
 def _rot(dx, dy, rot):

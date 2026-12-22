@@ -24,7 +24,7 @@ for %%f in (sst1init info print parse gamma util sli video dac fxpci fxdpmi2 sst
   wcc386 %CF% -fo=%%f.obj "%ROOT%\sst1\%%f.c" || goto fail
 )
 rem MOJO2
-for %%f in (console hw tests health mojo2) do (
+for %%f in (console hw wiring tests health mojo2) do (
   echo   %%f.c
   wcc386 %CF% -w4 -fo=%%f.obj "%ROOT%\src\%%f.c" || goto fail
 )

@@ -1,4 +1,4 @@
-MOJO2 2.12 - Voodoo Graphics (SST-1) diagnostics
+MOJO2 2.13 - Voodoo Graphics (SST-1) diagnostics
 =================================================
 
 MOJO2 is a DOS repair tool for Voodoo Graphics (Voodoo1) cards such as
@@ -152,9 +152,13 @@ candidates with a rough percentage and a "most likely OK" list (PCI,
 RAMDAC, FBI core, TMU, texture memory, healthy chips). The percentages
 are rule-of-thumb weights for each error pattern, not repair statistics.
 
-Name the chips: scope menu S -> 4 (lane identify) shows which physical
-chip is lane 0..3; store it with S -> L (saved in MOJO2.CFG, line
-FBCHIP=a,b,c,d). Reports then say "chip 2 I/O7" instead of "lane 1".
+Name the chips: menu C, key W tells MOJO2 which card this is (2.13; line
+CARD= in MOJO2.CFG: refboard = 3Dfx reference board 600-0012-04, wiring
+traced; monster3d = Diamond Monster 3D, names assumed and marked '?').
+Reports then say "U10 I/O7" instead of "lane-1 chip I/O7". For any other
+card: scope menu S -> 4 (lane identify) shows which physical chip is lane
+0..3; store it with S -> L, or write names into MOJO2.CFG yourself:
+FBCHIP=U9,U10,U11,U12 or positions, FBCHIP=1,2,3,4.
 
 Init / memory sizing detail (new in 1.7)
 ----------------------------------------
@@ -216,11 +220,12 @@ one DRAM chip each. Under the texture table:
 Section 7 also looks for SHORTED data pins: a wrong bit that takes the
 value of another bit of the same texel (same chip) or of a texel next to
 it (other chip). It is checked once more and printed with the DRAM pin
-numbers, e.g. "SHORT in bank 0: I/O12 <-> I/O13 ... pins 36 and 37".
-Which physical chip is lane / bank 0..3: menu S, "lane identify" (FB)
-or "TEX bank identify" (texture) - only that lane's / bank's data pins
-toggle, find it with the scope. MOJO2.CFG: FBCHIP=a,b,c,d (FB lanes),
-TEXCHIP=U15,U16,U14,U13 (names of texture banks 0-3).
+numbers, e.g. "SHORT: U1, I/O12 and I/O13 shorted ... pins 36 and 37".
+Which physical chip is lane / bank 0..3: menu C, W for a known card. Else
+menu S, "lane identify" (FB) or "TEX bank identify" (texture) - only that
+lane's / bank's data pins toggle, find it with the scope - or "TEX bank
+level" with a multimeter. MOJO2.CFG: FBCHIP=a,b,c,d (FB lanes 0-3),
+TEXCHIP=U1,U2,U3,U4 (texture banks 0-3).
 
 Menu V - test patterns on the monitor
 -------------------------------------
@@ -259,6 +264,13 @@ Menu S - scope / logic analyser
 -------------------------------
 TMU render loop, texture write loop, frame buffer loop, FB / TEX lane
 identify, clock idle (measure TMU pin 186), set clock 16 or 50 MHz.
+New in 2.13:
+ B  TEX bank level: which texture DRAM is bank 0-3, with a multimeter (DC
+    volts) on the running card. All texels of one bank are 1, the others 0,
+    and the TMU reads them without a pause: the data pins of that chip read
+    clearly higher. Probe pin 3, 4, 8 or 9 (their neighbours are data pins
+    of the same level), never pin 1, 6 or 20 (+5 V). Keys 0-3 change the
+    bank while the probe stays where it is.
 New in 1.2:
  9  LIVE frame buffer error monitor. Writes and reads both buffers with
     random data, forever, and counts errors per buffer, pixel parity and
