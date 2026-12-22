@@ -23,7 +23,7 @@
 #include <sst1vid.h>
 #include <sst1init.h>
 
-#define MOJO2_VERSION "2.11"
+#define MOJO2_VERSION "2.12"
 #define XY_ONE (1 << SST_XY_FRACBITS)
 #define ST_ONE (1L << SST_ST_FRACBITS)
 

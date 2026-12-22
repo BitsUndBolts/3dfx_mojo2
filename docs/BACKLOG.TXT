@@ -269,3 +269,23 @@ B10 Twin-lane rule   [DONE in 2.6; factor raised 3 -> 6 in 2.8 after the
     Open: trace the memory chips on a real card (3dfx reference board
     600-0012-04) and use the real wiring in MOJO2, NETLIST.TXT and the board
     view, so a finding can say "U1, I/O12 and I/O13 shorted".
+
+2.12 (22 Dec 2026): frame buffer sizing "0 MB" on a good card
+    Section 2 failed now and then on a healthy reference board (P2B, 440BX,
+    Celeron 1.2 GHz): 3dfx sizing 0 MB x5, then every memory test passed.
+    The pixels read back were left over from the run before: nothing was
+    written at all, not even the FBI's own fast fill, although the FBI said
+    idle and all init registers were right.
+    - Cause: 3dfx's graphics clock change (sst1InitSetGrxClk*) resets the FBI
+      and its PCI FIFO, but allows pushes onto that FIFO again BEFORE it takes
+      it out of reset. The FBI then comes up deaf: 76 of 80 clock changes
+      (16 and 50 MHz alike). A reset with pushes disabled (what
+      sst1InitRegisters does itself, and MOJO2's recover()) always works:
+      0 of 80. MOJO2's own clock changes are followed by recover(), so only
+      section 2 (and menu V's 3dfx video init) could be hit.
+    - Fixed in sst1/dac.c (sst1InitReleaseGrx). mojo and games use 3dfx's
+      original code and may still see it on such a PC.
+    - Also fixed: 3dfx's shutdown closed the PCI library first, so its own
+      clock change failed halfway and MOJO2 left the FBI held in graphics
+      reset ("fbiInit0 00001c16" before the next init, now 00001c10).
+    - Checked on that card: 6 full runs, menu and menu V, all clean.

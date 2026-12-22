@@ -4,7 +4,7 @@ For: Claude (or another AI agent) working on a DOS PC with a 3dfx
 Voodoo Graphics (Voodoo1, SST-1) card, together with a human who has a
 multimeter, an oscilloscope and a soldering station.
 Plain ASCII, 8.3 file name, so it can be read on the DOS machine itself.
-Covers MOJO2 2.11. Keep it in sync with README.MD / README.TXT.
+Covers MOJO2 2.12. Keep it in sync with README.MD / README.TXT.
 
 0. GROUND RULES
 ---------------

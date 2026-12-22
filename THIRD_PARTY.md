@@ -20,6 +20,8 @@ Files MOJO2 changed; each one carries the same note in its header:
 |---|---|---|
 | `sst1/util.c` | 22 Oct 2026 | Every idle loop gives up after a bounded number of status reads, so a dead chip cannot freeze the PC |
 | `sst1/dac.c` | 26 Oct 2026 | `mojo_trace()` calls in the ICS5342 clock setup, for the `/TRACE` step log |
+| `sst1/dac.c` | 22 Dec 2026 | The FBI leaves its reset after a graphics clock change with pushes onto the PCI FIFO disabled (`sst1InitReleaseGrx()`); before, some cards ignored every drawing command afterwards |
+| `sst1/sst1init.c` | 22 Dec 2026 | `sst1InitShutdown()` closes the PCI library last, so the shutdown runs to its end |
 | `sst1/video.c` | 26 Oct 2026 | `mojo_trace()` calls after the clock change, for the `/TRACE` step log |
 | `inc/init.h` | 22 Oct 2026 | Replaced by MOJO2's own file: only `myGetenv()` is needed |
 | `sst1/fxdpmi.h` | 22 Dec 2026 | Replaced by MOJO2's own, empty file: Open Watcom needs nothing from it |

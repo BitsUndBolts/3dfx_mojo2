@@ -23,7 +23,8 @@
 /*
 ** MODIFIED FOR MOJO2, 26 October 2026 (Bits und Bolts):
 ** mojo_trace() calls in sst1InitSetGrxClkICS() for MOJO2's /TRACE step log.
-** The init sequence itself is unchanged.
+** 22 December 2026: sst1InitReleaseGrx(), used by the three sst1InitSetGrxClk
+** functions: no pushes onto the PCI FIFO while it comes out of reset.
 */
 
 #undef FX_DLL_ENABLE /* so that we don't dllexport the symbols */
@@ -764,6 +765,33 @@ FxBool sst1InitSetVidClkINI(FxU32 *sstbase, FxU32 width,
 }
 
 /*
+** sst1InitReleaseGrx():  (MOJO2)
+**  Take the PCI FIFO and the graphics subsystem out of reset after a change of
+**  the graphics clock, with pushes onto the PCI FIFO DISABLED meanwhile, as
+**  sst1InitRegisters() does for its own reset. 3dfx's clock functions left them
+**  enabled here: on a reference board in a P2B (440BX, 1.2 GHz) the FBI then
+**  came up deaf after 76 of 80 clock changes - idle, but every write to a
+**  drawing register and to the frame buffer was lost (frame buffer sizing
+**  0 MB) until the next reset. With pushes disabled: 0 of 80.
+**
+*/
+static FxBool sst1InitReleaseGrx(FxU32 *sstbase)
+{
+    FxU32 n;
+    volatile Sstregs *sst = (Sstregs *) sstbase;
+
+    PCICFG_WR(SST1_PCI_INIT_ENABLE, SST_INITWR_EN);
+    sst1InitIdleFBINoNOP(sstbase);
+    ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_PCI_FIFO_RESET);
+    sst1InitIdleFBINoNOP(sstbase);
+    ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_GRX_RESET);
+    sst1InitIdleFBINoNOP(sstbase);
+    PCICFG_WR(SST1_PCI_INIT_ENABLE, SST_INITWR_EN | SST_PCI_FIFOWR_EN);
+    sst1InitIdleFBINoNOP(sstbase);
+    return(FXTRUE);
+}
+
+/*
 ** sst1InitSetGrxClkATT():
 **  Set graphics clock for ATT Dacs
 **  NOTE: sst1InitSetGrxClkATT() resets the PCI fifo and the graphics subsystem
@@ -813,10 +841,8 @@ FxBool sst1InitSetGrxClkATT(FxU32 *sstbase, sst1ClkTimingStruct
         sst1InitReturnStatus(sstbase);
 
     /* Unreset PCI FIFO and graphic subsystem */
-    ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_PCI_FIFO_RESET);
-    sst1InitIdleFBINoNOP(sstbase);
-    ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_GRX_RESET);
-    sst1InitIdleFBINoNOP(sstbase);
+    if(sst1InitReleaseGrx(sstbase) == FXFALSE)
+        return(FXFALSE);
 
     return(FXTRUE);
 }
@@ -897,10 +923,8 @@ FxBool sst1InitSetGrxClkICS(FxU32 *sstbase, sst1ClkTimingStruct
 
     mojo_trace(0xF9, "ICS: release PCI FIFO + FBI graphics reset");
     /* Unreset PCI FIFO and graphic subsystem */
-    ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_PCI_FIFO_RESET);
-    sst1InitIdleFBINoNOP(sstbase);
-    ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_GRX_RESET);
-    sst1InitIdleFBINoNOP(sstbase);
+    if(sst1InitReleaseGrx(sstbase) == FXFALSE)
+        return(FXFALSE);
 
     return(FXTRUE);
 }
@@ -975,10 +999,8 @@ FxBool sst1InitSetGrxClkINI(FxU32 *sstbase, sst1ClkTimingStruct
     }
 
     /* Unreset PCI FIFO and graphic subsystem */
-    ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_PCI_FIFO_RESET);
-    sst1InitIdleFBINoNOP(sstbase);
-    ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_GRX_RESET);
-    sst1InitIdleFBINoNOP(sstbase);
+    if(sst1InitReleaseGrx(sstbase) == FXFALSE)
+        return(FXFALSE);
 
     return(retVal);
 }

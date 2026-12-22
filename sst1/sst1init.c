@@ -20,6 +20,11 @@
 */
 
 /*
+** MODIFIED FOR MOJO2, 22 December 2026 (Bits und Bolts):
+** sst1InitShutdown() closes the PCI library last instead of first.
+*/
+
+/*
 ** Initialization code for SST-1 board.
 **
 ** NOTE: This code must compiled with optimizations DISABLED!!
@@ -691,18 +696,6 @@ FX_EXPORT FxBool FX_CSTYLE sst1InitShutdown(FxU32 *sstbase)
             return(FXFALSE);
     }
 
-#ifdef __DOS32__
-    /*
-     * HACK alert. -MS
-     *
-     * There's a pciClose(), but nobody calls it. This is needed by the
-     * DOS DPMI services to close fxmemmap.vxd.
-     *
-     * We need to move this to the "appropriate" place, wherever that may be.
-     */
-    pciClose();
-#endif
-
     if(GETENV(("SST_NOSHUTDOWN"))) {
         INIT_PRINTF(("sst1InitShutdown(): Bypassing shutdown with SST_NOSHUTDOWN\n"));
         goto noshutdown;
@@ -755,6 +748,19 @@ FX_EXPORT FxBool FX_CSTYLE sst1InitShutdown(FxU32 *sstbase)
     noshutdown: ;
 
     sst1InitIdle(sstbase);
+#ifdef __DOS32__
+    /*
+     * HACK alert. -MS
+     *
+     * There's a pciClose(), but nobody calls it. This is needed by the
+     * DOS DPMI services to close fxmemmap.vxd.
+     *
+     * MOJO2: moved here from the top of this function. The code above still
+     * writes PCI configuration registers: with the library already closed the
+     * clock change failed halfway and left the FBI held in graphics reset.
+     */
+    pciClose();
+#endif
     INIT_PRINTF(("sst1InitShutdown(): Returning with status %d...\n", FXTRUE));
 #ifdef INIT_OUTPUT
     if ( sst1InitMsgFile != stdout && sst1InitMsgFile )

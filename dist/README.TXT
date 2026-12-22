@@ -1,4 +1,4 @@
-MOJO2 2.11 - Voodoo Graphics (SST-1) diagnostics
+MOJO2 2.12 - Voodoo Graphics (SST-1) diagnostics
 =================================================
 
 MOJO2 is a DOS repair tool for Voodoo Graphics (Voodoo1) cards such as
