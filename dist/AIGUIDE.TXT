@@ -277,6 +277,11 @@ Frame buffer lane -> DRAM (reference design): lane n bit b = FB_DATA_(16n+b)
   = I/O b of chip FB-A/B/C/D (n = 0/1/2/3). FBI data pins: lane 0 = 27-45,
   lane 1 = 46-63, lane 2 = 64-82, lane 3 = 83-102. Example: lane 1 bit 7 =
   FBI 53 = FB-B pin 10. RAMDAC D0-D7 = FB_DATA_3..10 (shared lines).
+Traced on a real 3Dfx reference board (600-0012-04, chips U1-U12): all data
+  lines straight, as above. Lanes 0/1/2/3 = U9/U10/U11/U12. TMU pins 52-70
+  = U1, 90-108 = U2, 71-89 = U3, 110-127 = U4. Texture bank 0 = U1, bank 1
+  = U2 (inferred), banks 2 and 3 = U3 and U4 (order open). About 47 ohm
+  from FBI / TMU to the DRAM pin is normal there (series resistors).
 NETLIST.TXT (same folder) lists every net: chip, pin, name, probe point.
 FBI pin 209 = PCI_CLK, 210 = VCC (one forum image has them swapped).
 TMU: clock pin 186, reset pin 208. TMU VCC pins: 15 27 31 43 58 73 78

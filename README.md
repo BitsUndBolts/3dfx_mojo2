@@ -293,8 +293,14 @@ documents agree and disagree.
 
 `dist/NETLIST.TXT` is the same netlist as plain text, for the DOS machine. The
 netlist lives in `docs/boardview/netlist.py`; `python3 build.py` in that folder
-regenerates both files. Which memory chip (U-number) carries which lane or bank
-is still a guess and marked as unconfirmed; it is being traced on a real card.
+regenerates both files. Both use the Diamond Monster 3D's chip numbers, and which of
+that card's memory chips carries which lane or bank is still a guess and marked as
+unconfirmed.
+
+On the 3Dfx reference board (600-0012-04) all 128 memory data lines were traced on a
+real card: every line is wired straight, U9-U12 are frame buffer lanes 0-3 and U1-U4
+the four texture chips. See [`docs/WIRING.md`](docs/WIRING.md). The board view and
+MOJO2 do not use this yet.
 
 ### Picture problems: menu V
 
@@ -541,6 +547,7 @@ dosbox-x -conf test/dosbox-x.conf          # runs dist/MOJO2.EXE on an emulated 
 | `sst1/`, `inc/` | 3dfx SST-1 init / fxpci source and headers |
 | `licenses/` | Licence texts of the third-party parts |
 | `docs/` | Board view and `BACKLOG.TXT` (development notes and planned work) |
+| `docs/WIRING.md`, `docs/wiring/` | Memory wiring traced on a real 3Dfx reference board: summary and one line per connection |
 | `docs/boardview/` | Netlist (`netlist.py`), page template and build script for the board view |
 | `samples/` | Example logs: healthy, simulated faults, real cards (`monster3d/` corroded Monster 3D up to the FBI swap, `miro/` miroHiScore 3D 6 MB, `8mb_mod/` 8 MB card with clip-on memory) |
 | `test/` | DOSBox-X configuration for testing |

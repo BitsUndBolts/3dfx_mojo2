@@ -266,9 +266,18 @@ B10 Twin-lane rule   [DONE in 2.6; factor raised 3 -> 6 in 2.8 after the
     - Section 2 no longer warns about SST_NODEVICEINFO, SST_INITDEBUG and
       SST_INITDEBUG_FILE: MOJO2 sets these three itself.
     - The menu's title line fits into 80 columns.
-    Open: trace the memory chips on a real card (3dfx reference board
-    600-0012-04) and use the real wiring in MOJO2, NETLIST.TXT and the board
-    view, so a finding can say "U1, I/O12 and I/O13 shorted".
+    Memory chips traced on a real card (3dfx reference board 600-0012-04,
+    22 Dec 2026): all 128 data lines are straight, see docs/WIRING.md.
+    Open: use it in MOJO2, NETLIST.TXT and the board view, so a finding can
+    say "U1, I/O12 and I/O13 shorted":
+    - One data file (docs/wiring/refboard-600-0012-04.csv holds the
+      readings) that generates the board view, NETLIST.TXT and the C table.
+    - The pin tables in src/tests.c already match this card. Only the chip
+      names do not: fb_dq_name prints the Monster 3D's U9 U6 U8 U7, and
+      the texture messages list all four TMU groups as candidates.
+    - Card choice in MOJO2.CFG (reference board / Monster 3D / unknown).
+    - Redraw the board view with this card's layout (needs photos).
+    - Texture bank of U3 and U4: 2 and 3, order still open.
 
 2.12 (22 Dec 2026): frame buffer sizing "0 MB" on a good card
     Section 2 failed now and then on a healthy reference board (P2B, 440BX,
