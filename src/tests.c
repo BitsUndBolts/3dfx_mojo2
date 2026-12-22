@@ -469,7 +469,7 @@ void t_init_info(void)
             out("         The DAC was not detected: DAC data lines D0-D7 / DAC power.\n");
         return;
     }
-    res(1, "board initialised (graphics clock 16 MHz, like mojo during detection)\n");
+    res(1, "board initialised (graphics clock 16 MHz, as during detection)\n");
     R.init.pass = 1;
     gclk_report();
     /* 3dfx's own frame buffer sizing (same as mojo's 'FBI Memory').
@@ -489,7 +489,7 @@ void t_init_info(void)
         }
         out("  3dfx FBI memory sizing: %d MB   SLI detect: %lu\n", R.fb_mb_3dfx,
             (unsigned long)sst1CurrentBoard->sstSliDetect);
-        out("  5 tries (like mojo): 4 MB x%d  2 MB x%d  1 MB x%d  0 MB x%d\n",
+        out("  5 tries: 4 MB x%d  2 MB x%d  1 MB x%d  0 MB x%d\n",
             cnt[4], cnt[2], cnt[1], cnt[0]);
         if (cnt[0] && cnt[0] < 5)
             warnl("sizing result changes between tries: intermittent fault\n");
@@ -2929,7 +2929,7 @@ void t_fbi_render(void)
     /* dither tables (exactly what 3dfx/mojo build before reading the TMU) */
     R.dither_dup = build_sum_tables();
     R.dither_rb = g_dup_rb; R.dither_g = g_dup_g;
-    res(R.dither_dup == 0, "dither table (mojo builds it before the TMU check): %d duplicates\n",
+    res(R.dither_dup == 0, "dither table (needed to read the TMU): %d duplicates\n",
         R.dither_dup);
     if (R.dither_dup)
         out("         %d of them red != blue (grey drawn with a wrong red or blue: the\n"
@@ -2938,7 +2938,7 @@ void t_fbi_render(void)
             R.dither_rb, R.dither_g);
     if (R.dither_dup) {
         bad++;
-        out("         mojo/Glide stop here too: this alone gives 0xdead (no TMU fault)\n");
+        out("         Games stop here too: the TMU looks dead then, but it is not its fault\n");
     }
     R.fbirender.pass = !bad;
     if (R.fbi_wrong) {
@@ -3041,7 +3041,7 @@ void t_tmu_link(void)
                             R.tmuconst.pass ? "correct" : "has wrong bits");
 
     /* ---- config readback (the step that gives mojo 0xdead) ---- */
-    sub("TMU config readback, exactly like mojo (mojo prints 0xdead if it fails)");
+    sub("TMU config readback, the way 3dfx's own code does it");
     R.dither_dup = ensure_sums();
     if (R.dither_dup) warnl("dither table not unique, decoding is unreliable\n");
     R.cfg_ok_runs = 0; R.cfg_stable = 1; R.cfg_runs = runs;
@@ -3060,7 +3060,7 @@ void t_tmu_link(void)
         } else if (r == -1)
             out("    run %d: area untouched -> the TMU wrote nothing\n", i);
         else
-            out("    run %d: pixels do not decode (this is where mojo shows 0xdead / 57005)\n", i);
+            out("    run %d: pixels do not decode: the answer of the TMU is garbled\n", i);
     }
     R.cfg_val = first;
     R.tmucfg.pass = (R.cfg_ok_runs == runs && R.cfg_stable);
@@ -3445,8 +3445,8 @@ static void sst_env_report(void)
         if (strnicmp(*e, "SST_", 4)) continue;
         for (i = 0; i < 3 && stricmp(*e, own[i]); i++) ;
         if (i < 3) continue;
-        if (!n++) warnl("3dfx environment variables are set (DOS SET, AUTOEXEC.BAT) - 3dfx init,\n"
-                        "         mojo and every Glide game obey them:\n");
+        if (!n++) warnl("3dfx environment variables are set (DOS SET, AUTOEXEC.BAT) - 3dfx init\n"
+                        "         and every Glide game obey them:\n");
         out("           %s%s\n", *e,
             !strnicmp(*e, "SST_FBIMEM_SIZE=", 16) || !strnicmp(*e, "SST_TMUMEM_SIZE=", 16)
                 ? "   <- forces the memory size, no detection" : "");
@@ -3512,7 +3512,7 @@ void t_tex(void)
             getenv("SST_TMUMEM_SIZE") ? "  (forced by SST_TMUMEM_SIZE, not detected)" : "");
     } else {
         R.tex_mb = 0;
-        res(0, "3dfx texture memory sizing failed (mojo would also stop here); testing 2 MB\n");
+        res(0, "3dfx texture memory sizing failed; testing 2 MB anyway\n");
     }
     if (mb > 4 || mb < 1) mb = 2;
     recover();

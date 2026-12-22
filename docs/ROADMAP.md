@@ -1,0 +1,35 @@
+# Roadmap
+
+There is no schedule. MOJO2 is a hobby project and grows with the cards that end up on the bench.
+
+## Ideas
+
+- **More cards by name.** On the Diamond Monster 3D the memory chips still have to be traced, so MOJO2
+  marks their names with a `?`. Other cards can follow the same way, see [WIRING.md](WIRING.md).
+- **Better ratings.** The percentages are rules of thumb. Every repaired card helps to tune them.
+- **A long test that watches the card warm up.** Some faults only show up after a few minutes.
+- **Faults that come and go.** MOJO2 should look at several passes before it blames a chip.
+- **A fingerprint for each run,** to recognise a fault that another card had before.
+
+## What MOJO2 can't do yet
+
+- Cards with two TMUs: only the first one is tested. SLI is not tested either.
+- Graphics clocks between 38 and 49 MHz are left out. Even good cards fail some of them, nobody knows why
+  yet, and no game uses them.
+
+## Version history
+
+| Version | Date | What changed |
+|---|---|---|
+| 2.14 | Dec 2026 | Tells you which pins to reflow when the TMU or the texture memory is the suspect, and leaves out what you have already done |
+| 2.13 | Dec 2026 | Calls the chips by their names on the board, new board view of the 3dfx reference card, finds a texture chip with a multimeter |
+| 2.12 | Dec 2026 | Fixed: good cards were sometimes reported with 0 MB frame buffer |
+| 2.11 | Dec 2026 | One EXE: DOS/32A built in, `DOS4GW.EXE` no longer needed |
+| 2.10 | Dec 2026 | Finds shorted pins on the texture memory chips |
+| 2.9 | Oct 2026 | Test pictures run at the same clock as games, clearer messages when no card is found |
+| 2.8 | Oct 2026 | Every cell of the frame buffer tested (1, 2 or 4 MB) |
+| 2.7 | Oct 2026 | Support for cards with 4 MB frame buffer and 4 MB texture memory |
+| 2.6 | Oct 2026 | Takes earlier repair attempts into account, tests texture memory even if the frame buffer is faulty |
+| 2.5 | Oct 2026 | New test: is the data stored wrong or read back wrong? |
+| 2.2 - 2.4 | Oct 2026 | Health rating, one-page result, new test for the path data takes into the memory |
+| 1.0 - 2.1 | Oct 2026 | First versions, written while repairing a corroded Monster 3D |

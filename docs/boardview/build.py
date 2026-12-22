@@ -1,4 +1,5 @@
-"""Build docs/voodoo1-boardview.html, dist/NETLIST.TXT and src/wiretab.h.
+"""Build docs/voodoo1-boardview.html (and its copy website/boardview.html),
+   dist/NETLIST.TXT and src/wiretab.h.
    Data: docs/wiring/ (memory wiring), netlist.py, board_<card>.py.
    python3 build.py            (run from docs/boardview/)"""
 import json, os, sys
@@ -12,9 +13,9 @@ for p in pages.values():
     p["geometry"] = geometry.build(p["layout"], p["board"])
 js = json.dumps({"default": W["default"], "cards": pages}, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
 tpl = open(os.path.join(here, "template.html"), encoding="utf-8").read()
-out = os.path.join(here, "..", "voodoo1-boardview.html")
-open(out, "w", encoding="utf-8", newline="\n").write(tpl.replace("/*NETLIST*/", js))
-print("wrote", os.path.normpath(out), os.path.getsize(out), "bytes")
+for out in (os.path.join(here, "..", "voodoo1-boardview.html"), os.path.join(here, "..", "..", "website", "boardview.html")):
+    open(out, "w", encoding="utf-8", newline="\n").write(tpl.replace("/*NETLIST*/", js))
+    print("wrote", os.path.normpath(out), os.path.getsize(out), "bytes")
 
 # ---- the same wiring as a C table for MOJO2
 cout = os.path.join(here, "..", "..", "src", "wiretab.h")

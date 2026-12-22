@@ -1,10 +1,12 @@
 MOJO2 AI GUIDE - how an AI assistant debugs a Voodoo1 card with MOJO2
 =====================================================================
 For: Claude (or another AI agent) working on a DOS PC with a 3dfx
-Voodoo Graphics (Voodoo1, SST-1) card, together with a human who has a
-multimeter, an oscilloscope and a soldering station.
+Voodoo Graphics (Voodoo1, SST-1) card, or reading a MOJO2.LOG that a
+human sent. The human usually has a multimeter and a soldering iron.
+Both cards repaired with MOJO2 so far needed nothing else to find the
+fault: suggest an oscilloscope only when they say they have one.
 Plain ASCII, 8.3 file name, so it can be read on the DOS machine itself.
-Covers MOJO2 2.13. Keep it in sync with README.MD / README.TXT.
+Covers MOJO2 2.14. Keep it in sync with README.MD / README.TXT.
 
 0. GROUND RULES
 ---------------
@@ -18,6 +20,9 @@ Covers MOJO2 2.13. Keep it in sync with README.MD / README.TXT.
   and trust only what is the same in all of them.
 - The percentages under MOST LIKELY CAUSE are rule-of-thumb weights for a
   pattern, not statistics. Say so when you quote them.
+- Only one log and no way to run MOJO2 yourself? Read RESULT, DIAGNOSIS
+  and HEALTH ESTIMATE at the end first, explain them in plain words, and
+  ask for a second run when the numbers look borderline.
 - The human does the physical work. Ask for ONE measurement at a time,
   say exactly which pins, which meter mode, and what a good and a bad
   reading looks like. Card OUT and unpowered for resistance/diode mode.
@@ -260,6 +265,18 @@ E) Picture problems only (tests pass): menu V. Each pattern is read back
    50 MHz, FT delay 5, TF delay 5" on FBI rev 2 / TMU rev 1). Up to 2.8
    menu V opened before section 6 ran at a wrong clock/delays (MOJO2
    bug, not the card). Stripes at a correct 50 MHz = video read path.
+G) TMU link or texture memory (DIAGNOSIS names the pins and the order
+   since 2.14; it leaves out what the human already did, see below):
+   1. TMU silent: clock (TMU pin 186), reset (208) and supply first, then
+      reflow the TMU: those pins, then its bus to the FBI (pins 2-50).
+   2. Constants wrong / config readback unstable: reflow TMU pins 2-50,
+      then the FBI side (FBI pins 131-179).
+   3. Wrong bits in one texture DRAM: reflow the listed DRAM pins, then
+      measure the line, then the listed TMU pins, then swap the DRAM.
+   4. Two DRAM pins shorted: a reflow clears a bridge; if they still read
+      low, lift the chip (lifted pad underneath, seen on a real card).
+   5. Wrong bits in EVERY OTHER texel (banks 0+2 or 1+3) = CPU write path,
+      case C. Do not suggest a TMU reflow for that.
 After every repair step: MOJO2 /AUTO again, compare with the old log.
 When parts were replaced, ask the human to tick them in menu C (or add
 REPLACED=fbdram,txdram,fbi,tmu,dac to MOJO2.CFG) so the estimate stops

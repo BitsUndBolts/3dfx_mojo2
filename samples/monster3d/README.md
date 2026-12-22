@@ -30,8 +30,8 @@ in 4b), so the fault is between FBI and DRAM on FB_DATA_23 / FB_DATA_55
 
 Stable through all runs: frame buffer bit 7 of lanes 1 and 3 wrong
 (~238,000 errors per full test), 1s read as 0 ~45 %, 0s rarely; PCI,
-RAMDAC, FBI core, TMU (config 0x11) fine. See the case study in the
-main README.
+RAMDAC, FBI core, TMU (config 0x11) fine. See
+[the repair story](../../docs/REPAIRS.md).
 
 Owner's observations (22 Oct): the frame buffer is "lost" (3dfx sizing
 0 MB) more often when the card is warm; flexing the board gives 1 MB or

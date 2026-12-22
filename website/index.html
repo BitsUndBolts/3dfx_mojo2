@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOJO2 - find the fault on your 3dfx Voodoo</title>
+<meta name="description" content="A free DOS program that tests every part of a 3dfx Voodoo Graphics card and tells you which chip to look at, often down to the pin.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F9BC0B">
+<!-- Add when the page has its final address:
+<link rel="canonical" href="https://.../">
+<meta property="og:title" content="MOJO2 - find the fault on your 3dfx Voodoo">
+<meta property="og:image" content="https://.../assets/mojo2-logo.webp">
+-->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-110 -110 220 220'%3E%3Cpath fill='%2300478F' d='M109 27 62 33 72 64 40 58 39 102 8 70-11 91-25 66-64 92-52 46-89 47-68 17-90 0-68-17-97-51-52-46-56-81-25-66-14-111 8-70 33-88 40-58 80-71 62-33 98-24Z'/%3E%3Cpath fill='%23fff' stroke='%23F9BC0B' stroke-width='14' d='M88 0 63 16 67 35 49 43 48 70 23 61 9 72-8 65-31 82-37 54-59 53-58 30-68 17-65 0-84-21-58-30-58-51-37-54-31-82-8-65 9-73 23-61 48-69 49-43 70-37 63-16Z'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Archivo;src:url(assets/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+/* all colours come from the MOJO2 logo */
+:root{--yellow:#F9BC0B;--blue:#00478F;--teal:#00766B;--ink:#001D3D;--paper:#fff;--mist:#E9F1F2;--red:#C8261B;
+  --wide:min(1180px,100% - 2*clamp(18px,4vw,48px))}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.6 Archivo,"Segoe UI",Arial,sans-serif}
+h1,h2,h3{font-stretch:125%;font-weight:800;letter-spacing:-.02em;line-height:1.06;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.1rem,4.7vw,3.9rem)}
+h2{font-size:clamp(1.65rem,3.3vw,2.6rem)}
+h3{font-size:1.25rem;line-height:1.2;letter-spacing:-.01em}
+p{margin:0 0 1em;max-width:62ch;text-wrap:pretty}
+p:last-child{margin-bottom:0}
+a{color:var(--blue);text-underline-offset:.18em;text-decoration-thickness:.08em}
+a:hover{text-decoration-thickness:.16em}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+img{max-width:100%;height:auto;display:block}
+.w{width:var(--wide);margin-inline:auto}
+.button{display:inline-block;background:var(--blue);color:#fff;font-stretch:112%;font-weight:700;font-size:1.125rem;line-height:1.2;
+  padding:1em 1.5em;text-decoration:none}
+.button:hover{background:var(--ink)}
+.lead{font-size:clamp(1.125rem,1.6vw,1.3rem);line-height:1.5}
+.skip{position:absolute;left:-999px}
+.skip:focus{left:12px;top:12px;background:#fff;padding:10px 14px;z-index:9}
+
+/* ---- top */
+.hero{background:var(--yellow);overflow:hidden}
+.bar{display:flex;justify-content:space-between;gap:20px;padding:18px 0;font-weight:600}
+.bar a{color:var(--ink)}
+.hero-in{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:clamp(16px,3vw,48px);align-items:center;
+  padding:clamp(8px,2vw,28px) 0 clamp(44px,6vw,84px)}
+.hero .lead{margin:1.1em 0 1.5em;max-width:46ch}
+.hero .note{margin-top:.9em;font-size:.97rem}
+.hero img{width:112%;max-width:none;margin-right:-12%}
+
+/* ---- the board */
+.demo{padding:clamp(52px,7vw,96px) 0 clamp(48px,6vw,80px)}
+.demo h2+p{margin-top:.9em}
+.faults{border:0;padding:0;margin:1.8em 0 1.4em;display:flex;flex-wrap:wrap;gap:8px}
+.faults legend{padding:0;margin-bottom:.6em;font-weight:700}
+.faults label{position:relative;cursor:pointer}
+.faults input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.faults span{display:block;padding:.62em .95em;border:2px solid var(--ink);font-weight:600;line-height:1.25}
+.faults input:hover+span{background:var(--mist)}
+.faults input:checked+span{background:var(--ink);color:#fff}
+.faults input:focus-visible+span{outline:3px solid var(--blue);outline-offset:3px}
+.bench{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(290px,1fr);gap:clamp(24px,3.4vw,52px);align-items:start}
+.board{overflow:visible;width:100%;height:auto;display:block}
+.board text{font-family:Archivo,Arial,sans-serif;font-weight:800;text-anchor:middle;fill:#fff}
+.board .ref{font-weight:600;fill:#BFE3DE}
+.chip rect{fill:#0B1B29;transition:fill .25s}
+.chip.suspect rect{fill:var(--blue)}
+.burst{transition:opacity .2s}
+.burst g{transform-box:fill-box;transform-origin:center}
+.pop g{animation:pop .42s cubic-bezier(.2,1.5,.4,1)}
+@keyframes pop{from{transform:scale(.35) rotate(-14deg)}to{transform:none}}
+.health{width:100%;border-collapse:collapse;line-height:1.25}
+.health caption{text-align:left;font-stretch:125%;font-weight:800;font-size:1.25rem;letter-spacing:-.01em;padding-bottom:.5em}
+.health th{font-weight:600;text-align:left;padding:.55em .8em .55em 0;width:46%}
+.health td{padding:.55em 0;white-space:nowrap}
+.health tr+tr>*{border-top:1px solid #C6D5D9}
+.health small{display:block;font-weight:400;font-size:.88rem;color:#3C5268}
+.meter{display:block;height:9px;background:#D7E3E6;margin-bottom:.38em}
+.meter i{display:block;height:100%;width:var(--v);background:var(--teal);transition:width .45s cubic-bezier(.2,.8,.2,1),background .25s}
+.check .meter i{background:#E5A500}
+.suspect .meter i{background:var(--red)}
+.health b{font-variant-numeric:tabular-nums}
+.suspect b,.suspect em{color:var(--red)}
+.suspect em{font-weight:700}
+.health em{font-style:normal}
+.verdict{margin-top:clamp(20px,2.6vw,34px);background:var(--mist);padding:clamp(18px,2.4vw,30px);display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,3vw,48px)}
+.verdict h3{margin-bottom:.5em}
+.rating{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(24px,5vw,80px);margin-top:clamp(44px,6vw,80px)}
+.levels{margin:0;display:grid;grid-template-columns:auto 1fr;align-content:start}
+.levels dt,.levels dd{padding:.85em 0;margin:0;border-top:2px solid var(--ink)}
+.levels dt{font-weight:700;padding-right:1.6em}
+.levels dt span{display:block;font-weight:400}
+.rating p+p{margin-top:1em}
+
+/* ---- the three steps */
+.steps{background:var(--blue);color:#fff;padding:clamp(52px,7vw,96px) 0}
+.steps a{color:#fff}
+.steps :focus-visible{outline-color:var(--yellow)}
+.steps ol{list-style:none;counter-reset:s;margin:clamp(30px,4vw,54px) 0 0;padding:0;display:grid;gap:clamp(40px,5.5vw,76px)}
+.steps li{counter-increment:s;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(18px,4vw,64px);align-items:start}
+.steps h3{font-size:clamp(1.3rem,2.1vw,1.7rem);margin-bottom:.7em;display:flex;gap:.55em}
+.steps h3::before{content:counter(s);color:var(--yellow)}
+.shot{display:block;background:#000}
+.shot img{width:100%}
+
+/* ---- two repairs */
+.repairs{padding:clamp(52px,7vw,96px) 0}
+.stories{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,5vw,80px);margin-top:clamp(26px,3.4vw,44px)}
+.stories h3{padding-top:.9em;border-top:6px solid var(--yellow);margin-bottom:.8em}
+
+/* ---- what you need, stuck */
+.facts{background:var(--mist);padding:clamp(48px,6vw,84px) 0}
+.facts .w{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,60px)}
+.facts h2{font-size:1.45rem;line-height:1.15;margin-bottom:.8em}
+.facts ul{margin:0;padding-left:1.1em}
+.facts li{margin-bottom:.45em}
+.facts li::marker{color:var(--teal)}
+
+.last{background:var(--yellow);padding:clamp(48px,6vw,84px) 0}
+.last .w{display:flex;flex-wrap:wrap;gap:28px 56px;align-items:center;justify-content:space-between}
+.last p{margin-top:.8em}
+footer{padding:34px 0 48px;font-size:.94rem;color:#2B4157}
+footer p{max-width:88ch}
+
+@media(max-width:860px){
+  .hero-in,.bench,.rating,.steps li,.stories,.facts .w{grid-template-columns:minmax(0,1fr)}
+  .hero img{order:-1;width:100%;margin:0}
+  .hero-in{padding-top:0}
+  .verdict{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="hero">
+  <div class="w">
+    <nav class="bar" aria-label="Links">
+      <a href="https://www.youtube.com/@bitsundbolts">Bits und Bolts on YouTube</a>
+      <a href="https://github.com/BitsUndBolts/3dfx_mojo2">Source code</a>
+    </nav>
+    <div class="hero-in">
+      <div>
+        <h1>Find out what’s wrong with your Voodoo</h1>
+        <p class="lead">MOJO2 is a free DOS program for the very first 3dfx card, the Voodoo Graphics. It tests every part of the card and tells you which chip to look at, often down to the pin.</p>
+        <a class="button" href="https://github.com/BitsUndBolts/3dfx_mojo2/releases">Download from GitHub</a>
+        <p class="note">You need a DOS PC and a multimeter. That’s all.</p>
+      </div>
+      <img src="assets/mojo2-logo.webp" width="1100" height="706" alt="MOJO2">
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<!-- The video goes here once it is out. -->
+
+<section class="demo" aria-labelledby="h-demo">
+  <div class="w">
+    <h2 id="h-demo">Break something and see what MOJO2 says</h2>
+    <p class="lead">This is 3dfx’s own reference card. Choose a fault and watch the health rating of each part. The numbers are from real MOJO2 runs with a simulated fault.</p>
+
+    <fieldset class="faults">
+      <legend>What’s broken?</legend>
+      <label><input type="radio" name="fault" value="short" checked><span>Two memory pins touch</span></label>
+      <label><input type="radio" name="fault" value="fbi"><span>The FBI is going bad</span></label>
+      <label><input type="radio" name="fault" value="tmu"><span>The TMU is silent</span></label>
+      <label><input type="radio" name="fault" value="pci"><span>Corrosion at the slot contacts</span></label>
+      <label><input type="radio" name="fault" value="ok"><span>Nothing, it’s fine</span></label>
+    </fieldset>
+
+    <div class="bench">
+      <svg class="board" viewBox="0 0 966 604" role="img" aria-label="Drawing of the 3dfx reference card. The likely culprit is marked.">
+        <path fill="#A9B8BC" d="M3 6h30v568H3z"/>
+        <path fill="#00766B" d="M46 8h917v517H664v40H588v-34h-8v34H255v-40H46z"/>
+        <g fill="#fff"><circle cx="70" cy="66" r="9"/><circle cx="936" cy="32" r="9"/><circle cx="70" cy="497" r="9"/></g>
+        <path fill="none" stroke="#005A52" stroke-width="2.4" d="M537 110H598V88H623M537 119H591V97H623M537 128H584V106H623M537 137H577V115H623M537 146H570V124H623M537 155H563V133H623M537 164H556V142H623M537 173H549V151H623M547 325H604V318H623M547 334H597V327H623M547 343H590V336H623M547 352H583V345H623M547 361H576V354H623M547 370H569V363H623M547 379H562V372H623M547 388H555V381H623M410 230v67M423 230v67M436 230v67M449 230v67M462 230v67M475 230v67M488 230v67M501 230v67M300 525v-40l70 -20v-12M309 525v-38l73 -20v-12M318 525v-36l76 -20v-12M327 525v-34l79 -20v-12M336 525v-32l82 -20v-12M345 525v-30l85 -20v-12M354 525v-28l88 -20v-12M363 525v-26l91 -20v-12M372 525v-24l94 -20v-12M381 525v-22l97 -20v-12M675 110h41M675 340h41M675 123h41M675 353h41M675 136h41M675 366h41M675 149h41M675 379h41M675 162h41M675 392h41M675 175h41M675 405h41M767 110h41M767 340h41M767 123h41M767 353h41M767 136h41M767 366h41M767 149h41M767 379h41M767 162h41M767 392h41M767 175h41M767 405h41M859 110h41M859 340h41M859 123h41M859 353h41M859 136h41M859 366h41M859 149h41M859 379h41M859 162h41M859 392h41M859 175h41M859 405h41M382 318H276M382 325H276M382 332H276M382 339H276M382 346H276M382 353H276M382 360H276M382 367H276M143 262H120V150M143 274H120V160M143 286H120V170M143 298H120V180M143 310H120V190"/>
+        <g fill="#D9C08A"><path d="M309 120h18v9h-18z"/><path d="M309 186h18v9h-18z"/><path d="M309 290h18v9h-18z"/><path d="M357 266h18v9h-18z"/><path d="M375 266h18v9h-18z"/><path d="M141 430h18v9h-18z"/><path d="M141 470h18v9h-18z"/><path d="M161 430h18v9h-18z"/><path d="M161 470h18v9h-18z"/><path d="M181 430h18v9h-18z"/><path d="M181 470h18v9h-18z"/><path d="M121 430h18v9h-18z"/><path d="M121 470h18v9h-18z"/><path d="M921 262h18v9h-18z"/><path d="M599 262h18v9h-18z"/></g>
+        <g fill="#16303C"><path d="M586 88h16v20h-16z"/><path d="M586 120h16v20h-16z"/><path d="M685 140h16v20h-16z"/><path d="M685 170h16v20h-16z"/><path d="M777 140h16v20h-16z"/><path d="M777 170h16v20h-16z"/><path d="M869 140h16v20h-16z"/><path d="M869 170h16v20h-16z"/><path d="M685 372h16v20h-16z"/><path d="M685 402h16v20h-16z"/><path d="M777 372h16v20h-16z"/><path d="M777 402h16v20h-16z"/><path d="M869 372h16v20h-16z"/><path d="M869 402h16v20h-16z"/><path d="M574 300h16v20h-16z"/><path d="M574 332h16v20h-16z"/><path d="M574 404h16v20h-16z"/></g>
+        <path fill="#E0A21B" d="M251 398h108v69H251z"/><circle cx="318" cy="432" r="10" fill="#0B1B29"/>
+        <path fill="#0B1B29" d="M171 164h45v29h-45zM306 346h26v42h-26z"/>
+        <path fill="#5F7078" d="M8 113h112v162H8z"/><path fill="#33424A" d="M20 133h74v122H20z"/>
+        <path fill="#5F7078" d="M8 298h112v162H8z"/><path fill="#33424A" d="M20 318h74v122H20z"/>
+        <path stroke="#F9BC0B" stroke-width="33" stroke-dasharray="4.6 2.15" d="M258 546h320M591 546h72"/>
+        <g id="burst" class="burst" transform="translate(649 144) scale(1.02 1.3)"><g>
+          <polygon fill="#00478F" points="108.7,26.8 62,32.5 72.1,63.9 39.8,57.6 38.5,101.6 8.4,69.5 -11.1,91.2 -24.8,65.5 -63.6,92.2 -52.4,46.4 -89.3,46.8 -68,16.8 -89.6,0 -68,-16.8 -97.2,-51 -52.4,-46.4 -56,-81.1 -24.8,-65.5 -13.5,-111.2 8.4,-69.5 33.4,-88 39.8,-57.6 79.6,-70.6 62,-32.5 97.9,-24.1 70,0" transform="scale(1.12)"/>
+          <polygon fill="#fff" stroke="#F9BC0B" stroke-width="11" points="100,0 71.8,17.7 76.1,40 55.4,49.1 55.1,79.8 26.2,69.2 9.9,81.4 -8.9,73.5 -35.5,93.5 -42,60.9 -67.4,59.7 -65.5,34.4 -77.7,19.1 -74,0 -95.2,-23.5 -65.5,-34.4 -65.9,-58.4 -42,-60.9 -35.5,-93.5 -8.9,-73.5 10.1,-83.4 26.2,-69.2 54,-78.2 55.4,-49.1 79.7,-41.8 71.8,-17.7" transform="scale(.93)"/></g></g>
+        <path id="contacts" opacity="0" stroke="#B07A00" stroke-width="30" stroke-dasharray="4.6 2.15" d="M598 546h58"/>
+        <g class="chip" id="U6"><path stroke="#C9D3D6" stroke-width="8" stroke-dasharray="2 2" d="M400 81h129M400 234h129M388 93v129M541 93v129"/><rect x="392" y="85" width="145" height="145"/><text x="464.5" y="161.5" font-size="38">TMU</text><text class="ref" x="464.5" y="191.5" font-size="24">U6</text></g>
+        <g class="chip" id="U8"><path stroke="#C9D3D6" stroke-width="8" stroke-dasharray="2 2" d="M390 293h149M390 466h149M378 305v149M551 305v149"/><rect x="382" y="297" width="165" height="165"/><text x="464.5" y="383.5" font-size="43">FBI</text><text class="ref" x="464.5" y="413.5" font-size="24">U8</text></g>
+        <g class="chip" id="U7"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="4 4" d="M151 240h118M151 377h118M140 251v115M279 251v115"/><rect x="143" y="243" width="133" height="131"/><text x="209" y="309" font-size="25">RAMDAC</text><text class="ref" x="209" y="340" font-size="24">U7</text></g>
+        <g class="chip suspect" id="U1"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M620 80v128M678 80v128"/><rect x="623" y="76" width="52" height="135"/><text x="649" y="152" font-size="26">U1</text></g>
+        <g class="chip" id="U2"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M713 80v128M771 80v128"/><rect x="716" y="76" width="52" height="135"/><text x="742" y="152" font-size="26">U2</text></g>
+        <g class="chip" id="U3"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M805 80v128M863 80v128"/><rect x="808" y="76" width="52" height="135"/><text x="834" y="152" font-size="26">U3</text></g>
+        <g class="chip" id="U4"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M897 80v128M955 80v128"/><rect x="900" y="76" width="52" height="135"/><text x="926" y="152" font-size="26">U4</text></g>
+        <g class="chip" id="U9"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M620 310v128M678 310v128"/><rect x="623" y="306" width="52" height="135"/><text x="649" y="382" font-size="26">U9</text></g>
+        <g class="chip" id="U10"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M713 310v128M771 310v128"/><rect x="716" y="306" width="52" height="135"/><text x="742" y="382" font-size="23">U10</text></g>
+        <g class="chip" id="U11"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M805 310v128M863 310v128"/><rect x="808" y="306" width="52" height="135"/><text x="834" y="382" font-size="23">U11</text></g>
+        <g class="chip" id="U12"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M897 310v128M955 310v128"/><rect x="900" y="306" width="52" height="135"/><text x="926" y="382" font-size="23">U12</text></g>
+        <path id="pins" fill="#C8261B" d="M607 176h15v13h-15z"/>
+      </svg>
+      <table class="health">
+        <caption>Health rating</caption>
+        <tbody id="health">
+          <tr data-p="0"><th scope="row">FBI<small>draws the picture</small></th><td><span class="meter"><i style="--v:98%"></i></span><b>98%</b> <em>probably OK</em></td></tr>
+          <tr data-p="1"><th scope="row">TMU<small>does the textures</small></th><td><span class="meter"><i style="--v:99%"></i></span><b>99%</b> <em>probably OK</em></td></tr>
+          <tr data-p="2"><th scope="row">Frame buffer memory<small>four chips, U9 to U12</small></th><td><span class="meter"><i style="--v:99%"></i></span><b>99%</b> <em>probably OK</em></td></tr>
+          <tr data-p="3"><th scope="row">Texture memory<small>four chips, U1 to U4</small></th><td><span class="meter"><i style="--v:82%"></i></span><b>82%</b> <em>probably OK</em></td></tr>
+          <tr data-p="4" class="check"><th scope="row">Board<small>traces and solder joints</small></th><td><span class="meter"><i style="--v:62%"></i></span><b>62%</b> <em>check</em></td></tr>
+          <tr data-p="5"><th scope="row">RAMDAC<small>sends it to the monitor</small></th><td><span class="meter"><i style="--v:98%"></i></span><b>98%</b> <em>probably OK</em></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="verdict" aria-live="polite">
+      <div><h3>Most likely cause</h3><p id="says">Pins 36 and 37 of memory chip U1 are shorted: a solder bridge or a lifted pad (75%).</p></div>
+      <div><h3>What you do next</h3><p id="todo">Take the card out and measure between the two pins. If they are connected, a reflow with fresh flux clears a solder bridge. If it’s still there, lift the chip and look underneath.</p></div>
+    </div>
+
+    <div class="rating">
+      <div>
+        <h2>Think of it as a list of suspects</h2>
+      </div>
+      <div>
+        <p>All parts start out as probably fine. Every test adds evidence for or against them, and the rating goes up or down. One broken part often makes several tests fail, so look at the weakest part first and not at the number of failed tests.</p>
+        <dl class="levels">
+          <dt>probably OK <span>75% and more</span></dt><dd>Leave it alone for now.</dd>
+          <dt>check <span>40% to 74%</span></dt><dd>Could be involved, worth a look.</dd>
+          <dt>SUSPECT <span>below 40%</span></dt><dd>Start here.</dd>
+        </dl>
+        <p>The percentages are rules of thumb, not statistics over hundreds of repaired cards. They give you a good place to start, but they can be wrong. The log tells you the reasons behind each one.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="steps" aria-labelledby="h-steps">
+  <div class="w">
+    <h2 id="h-steps">From broken card to working card</h2>
+    <ol>
+      <li>
+        <div><h3>Run all tests</h3>
+        <p>Boot plain DOS, start MOJO2 and choose “Run all tests”. It takes about a minute.</p>
+        <p>If you have the 3dfx reference card or a Diamond Monster 3D, select it under “This card” first. MOJO2 then calls the chips by the names printed on your board.</p></div>
+        <a class="shot" href="assets/screen-menu.png"><img src="assets/screen-menu.png" width="744" height="424" loading="lazy" alt="The MOJO2 menu in DOS. The first entry is Run all tests, recommended, about 1 minute."></a>
+      </li>
+      <li>
+        <div><h3>Read the last screen</h3>
+        <p>At the end you get one page with the health rating, the weakest part and the most likely cause.</p>
+        <p>Everything MOJO2 found along the way is saved in a log file, so you can compare it with the next run.</p></div>
+        <a class="shot" href="assets/screen-result.png"><img src="assets/screen-result.png" width="744" height="424" loading="lazy" alt="The result screen. Most likely cause, 75 percent: U1 pins 36 and 37 shorted, bridge or lifted pad."></a>
+      </li>
+      <li>
+        <div><h3>Measure, repair, run it again</h3>
+        <p>Check the pins MOJO2 names with your multimeter. The <a href="boardview.html">board view</a> shows you where they are and where they lead.</p>
+        <p>If a bad solder joint is likely, MOJO2 tells you which pins to reflow. If a reflow won’t help, it tells you that, too.</p></div>
+        <a class="shot" href="boardview.html"><img src="assets/boardview.webp" width="1468" height="690" loading="lazy" alt="The board view: a drawing of the card with pin 36 of U1 selected and its connection to the TMU."></a>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="repairs" aria-labelledby="h-rep">
+  <div class="w">
+    <h2 id="h-rep">Two cards it helped me fix</h2>
+    <div class="stories">
+      <article>
+        <h3>The corroded Monster 3D</h3>
+        <p>This is the card I wrote MOJO2 for. One data bit was unreliable. I resoldered the memory, reflowed all 240 pins of the FBI and even put in four new memory chips. Nothing changed.</p>
+        <p>Then MOJO2 showed that two separate memory chips failed in exactly the same way. The only part they share is the FBI. I replaced it with one from a donor card, and the Monster has passed every test since.</p>
+      </article>
+      <article>
+        <h3>Two pins that touched each other</h3>
+        <p>This reference card was recognised, but its texture memory was broken. The log showed that only every fourth texel was wrong, and only when two particular bits were different.</p>
+        <p>That pointed to one chip with two pins shorted together. There was nothing to see from the outside. I lifted the chip and found a loose solder pad underneath that touched its neighbour. Today MOJO2 finds this fault by itself.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="facts" aria-label="Good to know">
+  <div class="w">
+    <div>
+      <h2>What you need</h2>
+      <ul>
+        <li>A PC with a PCI slot and your Voodoo card</li>
+        <li>A second graphics card for the normal picture</li>
+        <li>Plain DOS, without Windows or EMM386</li>
+        <li>A multimeter</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Which cards work</h2>
+      <p>Cards with the first Voodoo Graphics chipset, also called Voodoo1. It does not work with a Voodoo2 or a Voodoo Rush.</p>
+      <p>I have used it on the 3dfx reference card, two Diamond Monster 3D, a miroHiScore 3D and a card modified to 8 MB.</p>
+    </div>
+    <div>
+      <h2>If you get stuck</h2>
+      <p>Let an AI assistant read the log. Give it your <b>MOJO2.LOG</b> together with <b>AIGUIDE.TXT</b> from the download, which explains how to read the results.</p>
+      <p>It can also look through the <a href="https://github.com/BitsUndBolts/3dfx_mojo2">source code</a> to see what a test does.</p>
+    </div>
+  </div>
+</section>
+
+<section class="last" aria-labelledby="h-last">
+  <div class="w">
+    <div>
+      <h2 id="h-last">Got a dead Voodoo in a drawer?</h2>
+      <p class="lead">Give it another chance. You’ll find the newest version on the releases page.</p>
+    </div>
+    <a class="button" href="https://github.com/BitsUndBolts/3dfx_mojo2/releases">Download from GitHub</a>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="w">
+    <p>MOJO2 is made by Alex from <a href="https://www.youtube.com/@bitsundbolts">Bits und Bolts</a>, written together with Claude (Anthropic). MOJO2’s own code is open source under the MIT License. It uses the SST-1 initialisation code that 3dfx released, which has its own licence. This product uses DOS/32 Advanced DOS Extender technology.</p>
+    <p>This is a hobby project and not affiliated with 3dfx, NVIDIA, Diamond Multimedia or any other manufacturer.</p>
+  </div>
+</footer>
+
+<script>
+/* Health values and causes: MOJO2 2.14 /AUTO /SIM:..., CARD=refboard, in DOSBox-X.
+   h = FBI, TMU, frame buffer memory, texture memory, board, RAMDAC (null = could not be tested)
+   burst = x, y, scale x, scale y on the drawing */
+const FAULTS = {
+  short: { h: [98, 99, 99, 82, 62, 98], burst: [649, 144, 1.02, 1.3], mark: ["U1"],            // texshort:0:12:13
+    says: "Pins 36 and 37 of memory chip U1 are shorted: a solder bridge or a lifted pad (75%).",
+    todo: "Take the card out and measure between the two pins. If they are connected, a reflow with fresh flux clears a solder bridge. If it’s still there, lift the chip and look underneath." },
+  fbi: { h: [33, 98, 78, 99, 62, 98], burst: [465, 380, 1.6, 1.55], mark: ["U8"],               // dqdet:10:7:3
+    says: "The memory side of the FBI, because two separate memory chips fail in the same way (37%). Next on the list are the solder joints of those lines (27%).",
+    todo: "Reflow the memory pins MOJO2 lists. That’s the quick part. If nothing changes, the FBI itself moves up the list." },
+  tmu: { h: [98, 49, 99, null, 59, 98], burst: [465, 158, 1.5, 1.45], mark: ["U6"],            // tmudead
+    says: "The TMU gets no clock (35%), or its reset, power or ground is missing (30%).",
+    todo: "Check the pins MOJO2 lists. If clock, reset and power are there, reflow the TMU with fresh flux." },
+  pci: { h: [17, 96, 99, 82, 3, 98], burst: [627, 545, .98, .58], mark: [],                   // bridge:3:4
+    says: "Two PCI data lines leak into each other: slot contacts B56 and A55, or their traces (50%).",
+    todo: "Clean the contacts and look closely at the traces behind them. Then measure between the two contacts. They should not be connected." },
+  ok: { h: [98, 99, 99, 99, 98, 98], burst: null, mark: [],                                    // no fault
+    says: "Nothing found. The card passes every test MOJO2 can run.",
+    todo: "Play a game. If the picture on the monitor still looks wrong, try the test pictures in the menu (V)." }
+};
+const $ = s => document.querySelector(s), level = v => v == null || v >= 75 ? "" : v >= 40 ? "check" : "suspect";
+function show(id) {
+  const f = FAULTS[id], b = $("#burst");
+  document.querySelectorAll("#health tr").forEach(tr => {
+    const v = f.h[tr.dataset.p];
+    tr.className = level(v);
+    tr.querySelector("i").style.setProperty("--v", (v || 0) + "%");
+    tr.querySelector("b").textContent = v == null ? "" : v + "%";
+    tr.querySelector("em").textContent = v == null ? "can’t be tested" : { "": "probably OK", check: "check", suspect: "SUSPECT" }[level(v)];
+  });
+  document.querySelectorAll(".chip").forEach(c => c.classList.toggle("suspect", f.mark.includes(c.id)));
+  b.classList.remove("pop");
+  b.style.opacity = f.burst ? 1 : 0;
+  if (f.burst) {
+    b.setAttribute("transform", `translate(${f.burst[0]} ${f.burst[1]}) scale(${f.burst[2]} ${f.burst[3]})`);
+    b.getBoundingClientRect(); b.classList.add("pop");
+  }
+  $("#pins").style.opacity = id == "short" ? 1 : 0;
+  $("#contacts").style.opacity = id == "pci" ? 1 : 0;
+  $("#says").textContent = f.says; $("#todo").textContent = f.todo;
+}
+document.querySelectorAll("[name=fault]").forEach(r => r.addEventListener("change", () => show(r.value)));
+const now = $("[name=fault]:checked"); if (now && now.value != "short") show(now.value);   /* the browser may keep the choice on reload */
+</script>
+</body>
+</html>

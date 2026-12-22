@@ -65,6 +65,43 @@ static void diag_item(int *n, const char *fmt, ...)
     if (g_dn < 8) squeeze(g_dsum[g_dn++], buf, 140);
 }
 
+/* 2.14: when a bad joint between FBI and TMU is likely: which pins to reflow.
+   Not again when the owner already did it (menu C) - then what is left. */
+static void link_reflow(void)
+{
+    if (g_reworked & RW_TMUPINS)
+        out("     The TMU pins were already reflowed (MOJO2.CFG). Left: the FBI side of\n"
+            "     these lines (FBI pins 131-179), broken traces, then the TMU itself\n"
+            "     (swap from a donor).\n");
+    else
+        out("     A bad solder joint is likely here: reflow the TMU pins to the FBI (TMU\n"
+            "     pins 2-50) with fresh flux and run the test again. No change: the same\n"
+            "     for the FBI side (FBI pins 131-179).\n");
+}
+
+/* the same for data lines of one texture DRAM; bits = the wrong ones */
+static void tex_reflow(int bank, FxU16 bits)
+{
+    int b, n = 0;
+    out("     Pins of the wrong bits:\n");
+    for (b = 0; b < 16; b++)
+        if (bits & (1u << b)) {
+            if (++n > 4) { out("       ... (all 16 bits: NETLIST.TXT, TEX_DATA)\n"); break; }
+            out("       I/O%d: %s pin %d, TMU pin %s\n", tex_io(bank, b), txchip(bank),
+                tex_dq_pin(bank, b), tex_tmu_pins(bank, b, b));
+        }
+    if (!(g_reworked & RW_TXDRAMPINS))
+        out("     Order of work: reflow these memory chip pins with fresh flux and run the\n"
+            "     test again. No change: measure each line from the chip to the TMU.\n");
+    else if (!(g_reworked & RW_TMUPINS))
+        out("     The memory chip pins were already reflowed (MOJO2.CFG). Next: measure\n"
+            "     each line from the chip to the TMU, then reflow these TMU pins.\n");
+    else
+        out("     Memory chip and TMU pins were already reflowed (MOJO2.CFG). Left: a\n"
+            "     broken trace or via%s.\n",
+            (g_replaced & RP_TXDRAM) ? ", or the TMU itself" : ", or the memory chip itself (replace it)");
+}
+
 /* print s wrapped to lines of 'w' characters with an indent, at most 'lines' */
 static void wrapout(const char *s, int indent, int w, int lines)
 {
@@ -553,7 +590,7 @@ void verdict(void)
     sumline("FBI rendering + dither table", &R.fbirender);
     sumline("TMU answers (delivers pixels)", &R.tmuresp);
     sumline("TMU constant output (TF all-0/all-1)", &R.tmuconst);
-    sumline("TMU config readback (mojo's 0xdead step)", &R.tmucfg);
+    sumline("TMU config readback", &R.tmucfg);
     sumline("TMU memory sizing (3dfx)", &R.texsize);
     sumline("Texture memory data lines", &R.texdata);
     sumline("Texture memory address lines + cells", &R.texaddr);
@@ -994,7 +1031,7 @@ void verdict(void)
               va, dr);
             out("     The DRAM chips and the TMU are probably fine: everything the CPU writes\n"
                 "     (pixels, texels, colour registers) passes these lines first. That is\n"
-                "     also why the dither table and mojo's TMU check fail (0xdead).\n"
+                "     also why the dither table and the TMU config readback fail.\n"
                 "     Where: edge fingers AD%d = %s, AD%d = %s, their traces/vias to the\n"
                 "     FBI and the FBI pins. With the card OUT, measure resistance between\n"
                 "     the two fingers (should be open / many MOhm), compare with other pairs.\n"
@@ -1075,8 +1112,8 @@ void verdict(void)
     }
     if (R.fbirender.ran && !R.fbirender.pass && !fbad) {
         if (R.dither_dup)
-            D("The FBI dither table is not unique. mojo/Glide build this table BEFORE they\n"
-              "     ask the TMU, so this alone produces 'TMU Revision 0xdead'. FBI side!\n");
+            D("The FBI dither table is not unique. 3dfx's code needs this table to read the\n"
+              "     TMU, so a perfectly good TMU looks dead then. FBI side!\n");
         else
             D("FBI rendering is wrong although its memory is fine: FBI core, FBI power,\n"
               "     or the FBI clock.\n");
@@ -1091,6 +1128,12 @@ void verdict(void)
           "     and GND, then the FT bus (FBI -> TMU commands) and the TF FIFO\n"
           "     handshake lines.\n",
           R.tmu_timeouts, R.tmu_untouched);
+        out((g_reworked & RW_TMUPINS)
+            ? "     Clock, reset and power are there? The TMU pins were already reflowed\n"
+              "     (MOJO2.CFG), so what is left is the FBI side of the bus (FBI pins\n"
+              "     131-179), a broken trace, or the TMU itself (swap from a donor).\n"
+            : "     Clock, reset and power are there? Then reflow the TMU with fresh flux:\n"
+              "     first the pins above, then the bus to the FBI (TMU pins 2-50).\n");
     } else if (R.tmuconst.ran && !R.tmuconst.pass && !common) {
         char b[24];
         bits16(b, R.const_wrong);
@@ -1098,16 +1141,19 @@ void verdict(void)
           "     RRRRR GGGGGG BBBBB = %s\n"
           "     A bit that is always wrong = one open or shorted TF line (TMU -> FBI),\n"
           "     or the matching FT line if the TMU misreads its mode register.\n", b);
+        link_reflow();
     } else if (R.tmucfg.ran && !R.tmucfg.pass && !common) {
         if (R.tf.ran && !R.tf.pass) {
             char a[10], b2[10], c[10], d[10];
             bits8(a, R.tf_c0); bits8(b2, R.tf_c1); bits8(c, R.tf_a0); bits8(d, R.tf_a1);
             D("The 8-bit TF path has errors (colour 0:%s 1:%s, alpha 0:%s 1:%s).\n"
-              "     That is exactly why the config readback (mojo's 0xdead) fails.\n", a, b2, c, d);
-        } else if (R.cfg_ok_runs)
+              "     That is exactly why the config readback fails.\n", a, b2, c, d);
+            link_reflow();
+        } else if (R.cfg_ok_runs) {
             D("The config readback is unstable: marginal FBI<->TMU link (clock edge,\n"
               "     decoupling near the TMU, a cracked joint). See the delay sweep.\n");
-        else
+            link_reflow();
+        } else
             D("Config readback fails while constants pass: TMU strap pins / TF lines that\n"
               "     only matter for non-constant values. Check the TF walking test.\n");
     }
@@ -1137,6 +1183,8 @@ void verdict(void)
                     out("     Card OUT: ohms between pins %d and %d on each texture DRAM; the chip\n"
                         "     that reads low is it.\n", pa, pb);
                 out((pa - pb == 1 || pb - pa == 1) ? "     Neighbouring pins: look for a solder bridge or a lifted pad UNDER it.\n"
+                                                     "     A reflow with fresh flux clears a bridge. If they still read low, lift\n"
+                                                     "     the chip: a lifted pad does not go away with a reflow.\n"
                                                    : "     Not neighbours: two traces / vias that touch.\n");
             }
             else
@@ -1149,12 +1197,14 @@ void verdict(void)
     }
     if (R.texdata.ran && !R.texdata.pass && R.tmuresp.pass && !common && !tex_explained_by_fb() && !R.tsh_n) {
         for (l = 0; l < 4; l++) m[l] = (FxU16)(R.tb_s0[l] | R.tb_s1[l]);
-        if (lane_single(m, &lane))
+        if (lane_single(m, &lane)) {
             D("Texture DRAM %s: bits %04x wrong.\n"
               "     The chip, its joints or its data traces to the TMU.%s\n",
               tex_bank_name(lane), m[lane],
               txchip_sure(lane) == 2 ? "" : " Which chip it is:\n"
               "     scope menu S -> 5 (scope) or S -> B (multimeter).");
+            tex_reflow(lane, m[lane]);
+        }
         else if (!(m[0] & (m[1] | m[3])) && !(m[2] & (m[1] | m[3])) && m[0] == m[2] && m[1] == m[3]) {
             int b;
             for (b = 0; b < 16; b++) {
@@ -1168,9 +1218,11 @@ void verdict(void)
                       "     (not the 16-bit FT bus: it carries both halves). Not a DRAM chip.\n", b, b + 16, b + 16);
             }
         }
-        else if ((m[0] & m[1] & m[2] & m[3]) != 0)
+        else if ((m[0] & m[1] & m[2] & m[3]) != 0) {
             D("Texture bits %04x wrong in ALL banks: not a DRAM chip but the common path\n"
               "     (FT bus, TF bus) or the TMU itself.\n", m[0] & m[1] & m[2] & m[3]);
+            if (R.tmuconst.pass && R.tmucfg.pass) link_reflow();       /* else said above */
+        }
         else
             D("Texture data errors in several banks (%04x %04x %04x %04x), see section 7.\n",
               m[0], m[1], m[2], m[3]);
@@ -1178,7 +1230,15 @@ void verdict(void)
     if (R.texaddr.ran && !R.texaddr.pass && R.texdata.pass && R.tmuresp.pass && !common) {
         int b, al = 0;
         for (b = 1; b < 22; b++) if (R.tx_alias[b] > 64) al = 1;
-        if (al) D("Texture DRAM address fault (aliasing, see bit list in section 7).\n");
+        if (al) {
+            D("Texture DRAM address fault (aliasing, see bit list in section 7).\n");
+            if (!(g_reworked & RW_TXDRAMPINS))
+                out("     Reflow the address pins of the texture DRAMs (16-19 and 22-26) with\n"
+                    "     fresh flux%s\n", (g_reworked & RW_TMUPINS) ? "." : ", then the TMU side (TMU pins 129-182).");
+            else if (!(g_reworked & RW_TMUPINS))
+                out("     The memory chip pins were already reflowed (MOJO2.CFG). Next: the TMU\n"
+                    "     side of the address lines (TMU pins 129-182).\n");
+        }
         else D("Texture memory cell errors without a line pattern: weak DRAM / refresh.\n");
     }
     if ((common || tex_explained_by_fb()) &&

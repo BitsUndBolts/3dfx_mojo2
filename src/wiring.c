@@ -170,14 +170,14 @@ const char *tex_bank_name(int bank)
 }
 
 /* TMU pins of two bits of one bank: "66/67", or "85/86 or 123/124" while it is
-   open which group the bank is */
+   open which group the bank is. b1 == b2: one pin. */
 const char *tex_tmu_pins(int bank, int b1, int b2)
 {
     char *b = slot();
     int g, m = bank_groups(bank);
     for (g = 0; g < 4; g++)
         if (m & (1 << g))
-            sprintf(b + strlen(b), "%s%d/%d", b[0] ? " or " : "", w_tmu_pin[g * 16 + (b1 & 15)],
-                    w_tmu_pin[g * 16 + (b2 & 15)]);
+            sprintf(b + strlen(b), b1 == b2 ? "%s%d" : "%s%d/%d", b[0] ? " or " : "",
+                    w_tmu_pin[g * 16 + (b1 & 15)], w_tmu_pin[g * 16 + (b2 & 15)]);
     return b;
 }
