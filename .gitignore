@@ -1,0 +1,31 @@
+# Build output (build.sh / build.bat). Finished builds are on the Releases page.
+/build/
+/dist/MOJO2.EXE
+*.obj
+*.err
+*.map
+*.lnk
+
+# MOJO2 run output - logs worth keeping go to samples/
+*.LOG
+*.log
+!/samples/**/*.LOG
+!/samples/**/*.log
+MOJO2.CFG
+
+# Private reference material (schematics, datasheets, SDKs): never publish
+/Binaries/
+/docs/reference/
+/reference/
+
+# OS / editor clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+*~
+*.bak
+
+# Python cache (docs/boardview build)
+__pycache__/
+*.pyc

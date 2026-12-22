@@ -1,0 +1,103 @@
+MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+
+== 1  PCI bus ================================================================
+  bus 0 dev 10: 121A:0001  Voodoo Graphics (SST-1)  <- supported
+  Voodoo at bus 0 dev 10   id 0001121a  rev 2  class 040000
+  command 0002  status 0080  latency 0  BAR0 e3000008  irq 000000ff
+  initEnable(40) 00000003  busSnoop0(44) 00000000  busSnoop1(48) 00000000
+  [PASS] PCI configuration space readable, BAR0 assigned
+
+== 2  Init (3dfx sst1InitRegisters, TMU auto-detect skipped) =================
+  boards found by 3dfx init: 1
+  mapped at e3000000
+  fbiInit0..4 = 00001c10 002011ac 1864b0e0 00110201 00000003
+  status=0ffff07f [PCI FIFO free=63  FBI_BUSY=0  TMU_BUSY=0  SST_BUSY=0]
+  before init (left by the last program / power-on): status 0ffff07f
+    fbiInit0..4 = 00001c16 002011ac 1824b0e0 00110201 00000003
+    (video unit in reset = 3dfx shutdown state, DRAM refresh off)
+  FBI revision 2 (.5 micron)   FBI strap/config 2   DAC: ICS ICS5342
+  VGA pass-through power-on bit clear, regulator flag 0
+  [PASS] board initialised (graphics clock 16 MHz, like mojo during detection)
+  graphics clock readback: GCLK0 7b/6c = 16.0 MHz  GCLK1 79/2e = 55.0 MHz
+    PLL ctrl 00 -> memory clock from GCLK0
+  3dfx FBI memory sizing: 2 MB   SLI detect: 0
+  5 tries (like mojo): 4 MB x0  2 MB x5  1 MB x0  0 MB x0
+  3dfx sizing pixels  (wrote -> read twice; 'word' = same 64-bit word)
+   4 MB check (Z buffer, upper 2 MB):
+    Z     (128,100) lane 0  dead -> 0000 0000  no     word **** 0000 0000 0000
+    Z     (200,200) lane 0  55aa -> 0000 0000  no     word **** 0000 0000 0000
+     'no' = normal for a 2 MB frame buffer (no upper 2 MB)
+   2 MB check, then 1 MB check:
+    front ( 50,100) lane 2  dead -> dead dead  ok     word 0000 0000 **** 0000
+    back  (178,436) lane 2  aa55 -> aa55 aa55  ok     word 0000 0000 **** 0000
+    front ( 10, 10) lane 2  dead -> dead dead  ok     word 0000 0000 **** 0000
+    front (100,200) lane 0  5a5a -> 5a5a 5a5a  ok     word **** 0000 0000 0000
+  [PASS] 3dfx frame buffer sizing found 2 MB
+
+  -- press a key for the menu --
+== 10 Graphics clock sweep (Voodoo1 runs games at 50 MHz) ====================
+  At every clock: 3dfx's own FT/TF delays for this chip revision (FBI 2,
+  TMU 1), then every FT and TF delay 0-F (window = config reads back AND
+  512 random texels come back right). 'margin' = working delay steps
+  around 3dfx's value; 'edge' = 3dfx's value is the last one that works.
+  Only 50 MHz (what games use) decides PASS/FAIL; the frame buffer does
+  not use these delays, so fb errors at any clock = memory timing.
+  MHz  FT/TF cfg  tex   fb FT window        TF window       margin retry
+   16  8/F  3/3    0    0 .123456789ABCDEF ..23456789ABCDEF   7 
+   25  9/9  3/3    0    0 ..23456789ABCDEF ..23456789ABCDEF   7 
+   30  9/9  3/3    0    0 .123456789ABCDEF ..23456789ABCDEF   7 
+   33  9/9  3/3    0    0 .123456789ABCDEF ..23456789ABCDEF   7 
+   36  9/9  3/3    0    0 .123456789ABCDEF ..23456789ABCD..   4 
+   38  9/9  3/3    0    0 .123456789ABCDEF ..23456789ABC...   3 
+   40  9/9  3/3 2048    0 ................ ................ out 
+   43  8/8  3/3 2048    0 ................ ................ out 
+   45  7/7  3/3    0    0 .123456789ABC... ..23456789A.....   3 
+   46  7/7  3/3 2048    0 .....5.......... ................ out 
+   48  6/6  3/3    0    0 .123456789ABC... ..23456789......   3 
+   49  6/6  3/3 2048    0 ..2............. .......7........ out  2/7 3/3 2048
+   50  5/5  3/3    0    0 .123456789AB.... ..2345678.......   3 
+   52  5/5  3/3    0    0 .123456789AB.... ..2345678.......   3 
+   55  4/4  3/3    0    0 .123456789A..... ..234567........   2 
+  (181 pipeline timeouts during the sweeps: delays outside a window hang
+   the TMU link - expected, not counted in the summary)
+
+== 10b PLL check: the same clocks with another M/N pair ======================
+  GCLK0 = 14.318 MHz x (M+2) / ((N+2) x 2^P). 3dfx's formula picks one
+  pair per clock; most clocks can also be made with another pair (same
+  frequency or within 0.5%). Both measured alike: 3dfx's FT/TF delays,
+  2048 texels; if the texels fail, every FT and TF delay is tried too.
+  Other pair passes where 3dfx's fails = the PLL setting is at fault,
+  not the card and not the frequency.
+  MHz  3dfx   M  N P     MHz  tex | other   M  N P     MHz cfg  tex
+   16       123 12 3  15.980    0 |       114 11 3  15.970 3/3    0
+   25        40  1 3  25.057    0 |        54  2 3  25.057 3/3    0
+   30        65  2 3  29.979    0 |        82  3 3  30.068 3/3    0
+   33        81  7 2  33.011    0 |       118 11 2  33.042 3/3    0
+   36       119 10 2  36.094    0 |       109  9 2  36.121 3/3    0
+   38        83  6 2  38.033    0 |        51  3 2  37.943 3/3    0
+   40       121  9 2  40.026 2048 |        65  4 2  39.972 3/3 2048
+        other pair, every delay: FT ................  TF ................
+   43        34  1 2  42.955 2048 |        46  2 2  42.955 3/3 2048
+        other pair, every delay: FT ................  TF ................
+   45        86  5 2  45.000    0 |       111  7 2  44.943 3/3    0
+   46        88  5 2  46.023 2048 |        75  4 2  45.937 3/3 2048
+        other pair, every delay: FT ................  TF ......6.........
+   48        65  3 2  47.966    0 |        92  5 2  48.068 3/3    0
+   49        39  1 2  48.920 2048 |        80  4 2  48.920 3/3 2048
+        other pair, every delay: FT ................  TF ................
+   50        40  1 2  50.114    0 |        54  2 2  50.114 3/3    0
+   52        56  2 2  51.903    0 |        85  4 2  51.903 3/3    0
+   55       121  6 2  55.036    0 |        44  1 2  54.886 3/3    0
+  [INFO] 50 MHz (what games use) works with margin. Other clocks:
+    - 3dfx's delay at the edge / outside the window at 49 MHz:
+      a delay from the retry column (SST_FT_CLK_DEL / SST_TF0_CLK_DEL)
+      fixes them.
+    - NO delay gets textures through at 40 43 46 MHz with 3dfx's PLL
+      setting (the TMU config still reads back). Seen on several
+      good cards, with a different set of clocks per card and run.
+      Fails with both M/N pairs at 40 43 46 MHz (section 10b).
+      Games: keep 50 MHz (SET SST_GRXCLK=50); check that no driver or
+      tweak tool sets one of these clocks.
+  (back to 16 MHz, 3dfx init defaults)
+
+  -- press a key for the menu --

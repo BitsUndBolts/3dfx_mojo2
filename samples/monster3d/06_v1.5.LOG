@@ -1,0 +1,101 @@
+MOJO2 1.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+
+== 1  PCI bus ================================================================
+  bus 0 dev 10: 121A:0001  Voodoo Graphics (SST-1)  <- supported
+  Voodoo at bus 0 dev 10   id 0001121a  rev 2  class 040000
+  command 0002  status 0080  latency 0  BAR0 e3000008  irq 000000ff
+  initEnable(40) 00000003  busSnoop0(44) 00000000  busSnoop1(48) 00000000
+  [PASS] PCI configuration space readable, BAR0 assigned
+
+== 2  Init (3dfx sst1InitRegisters, TMU auto-detect skipped) =================
+  boards found by 3dfx init: 1
+  mapped at e3000000
+  fbiInit0..4 = 00001c10 002011a8 1864b0e0 00110201 00000003
+  status=0ffff07f [PCI FIFO free=63  FBI_BUSY=0  TMU_BUSY=0  SST_BUSY=0]
+  FBI revision 2 (.5 micron)   FBI strap/config 2   DAC: ICS ICS5342
+  VGA pass-through power-on bit clear, regulator flag 0
+  [PASS] board initialised (graphics clock 16 MHz, like mojo during detection)
+  3dfx FBI memory sizing: 2 MB   SLI detect: 0
+
+  -- press a key for the menu --Switching the monitor to the Voodoo (640x480, 60 Hz)...
+Keys on the Voodoo screen: SPACE/arrows next, 1-7 select, ESC back.
+Video interface: M = 16/24 bit, I / O = video clock in/out delay 0-3,
+F = video filter on/off. Each change restarts the video with 3dfx init.
+-- video: 24bpp VIN_CLKDEL=0 VOUT_CLKDEL=2 filter on
+sst1InitVideo failed (see M2INIT.LOG). Press a key.
+Switching the monitor to the Voodoo (640x480, 60 Hz)...
+Keys on the Voodoo screen: SPACE/arrows next, 1-7 select, ESC back.
+Video interface: M = 16/24 bit, I / O = video clock in/out delay 0-3,
+F = video filter on/off. Each change restarts the video with 3dfx init.
+-- video: 24bpp VIN_CLKDEL=0 VOUT_CLKDEL=2 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=2 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=2 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=3 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=2 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=3 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=1 filter on
+-- video: 16bpp VIN_CLKDEL=2 VOUT_CLKDEL=1 filter on
+-- video: 16bpp VIN_CLKDEL=3 VOUT_CLKDEL=1 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=1 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=2 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=2 filter on
+-- video: 16bpp VIN_CLKDEL=2 VOUT_CLKDEL=2 filter on
+-- video: 16bpp VIN_CLKDEL=3 VOUT_CLKDEL=2 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=2 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=2 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=2 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=3 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=3 filter on
+-- video: 16bpp VIN_CLKDEL=1 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=2 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=3 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=0 filter on
+Scope / logic analyser helpers  (graphics clock now 16 MHz)
+
+  1  TMU render loop     - FT + TF bus and TMU clock busy (config readback)
+  2  Texture write loop  - FT bus + texture DRAM data toggling 5555/AAAA
+  3  Frame buffer loop   - FB DRAM data + address lines toggling
+  4  FB lane identify    - only one 16-bit lane toggles: find the chip
+  5  TEX lane identify   - only one texture lane toggles: find the chip
+  6  Clock idle          - just hold the clock (measure TMU pin 186)
+  7  Set clock 16 MHz    8  Set clock 50 MHz
+  9  LIVE frame buffer error monitor (beeps on errors: heat/cool/press)
+  0  Single-bit toggle: one bit of one buffer + pixel parity only
+  L  Store lane -> chip numbers (after lane identify), saved in MOJO2.CFG
+  ESC  back
+
+  Which lane (0-3)? FB lane identify
+
+Only lane N toggles 0000/FFFF, the other 3 lanes stay 0000.
+The DRAM whose data pins toggle is lane N.
+
+Running until a key is pressed...
+Scope / logic analyser helpers  (graphics clock now 16 MHz)
+
+  1  TMU render loop     - FT + TF bus and TMU clock busy (config readback)
+  2  Texture write loop  - FT bus + texture DRAM data toggling 5555/AAAA
+  3  Frame buffer loop   - FB DRAM data + address lines toggling
+  4  FB lane identify    - only one 16-bit lane toggles: find the chip
+  5  TEX lane identify   - only one texture lane toggles: find the chip
+  6  Clock idle          - just hold the clock (measure TMU pin 186)
+  7  Set clock 16 MHz    8  Set clock 50 MHz
+  9  LIVE frame buffer error monitor (beeps on errors: heat/cool/press)
+  0  Single-bit toggle: one bit of one buffer + pixel parity only
+  L  Store lane -> chip numbers (after lane identify), saved in MOJO2.CFG
+  ESC  back
+Switching the monitor to the Voodoo (640x480, 60 Hz)...
+Keys on the Voodoo screen: SPACE/arrows next, 1-7 select, ESC back.
+Video interface: M = 16/24 bit, I / O = video clock in/out delay 0-3,
+F = video filter on/off. Each change restarts the video with 3dfx init.
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=0 filter on
+-- video: 24bpp VIN_CLKDEL=0 VOUT_CLKDEL=0 filter on
+-- video: 16bpp VIN_CLKDEL=0 VOUT_CLKDEL=0 filter on

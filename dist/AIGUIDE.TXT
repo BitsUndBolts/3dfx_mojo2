@@ -1,0 +1,318 @@
+MOJO2 AI GUIDE - how an AI assistant debugs a Voodoo1 card with MOJO2
+=====================================================================
+For: Claude (or another AI agent) working on a DOS PC with a 3dfx
+Voodoo Graphics (Voodoo1, SST-1) card, together with a human who has a
+multimeter, an oscilloscope and a soldering station.
+Plain ASCII, 8.3 file name, so it can be read on the DOS machine itself.
+Covers MOJO2 2.11. Keep it in sync with README.MD / README.TXT.
+
+0. GROUND RULES
+---------------
+- MOJO2 only reads and writes the Voodoo's own registers and memory. It
+  never writes a BIOS, flash or disk (except MOJO2.LOG, M2INIT.LOG,
+  MOJO2.CFG in the current folder). Safe to run any number of times.
+- Run from plain DOS: no EMM386, no Windows. MOJO2.EXE needs no other
+  file (the DOS extender is built in since 2.11).
+- Never conclude from ONE run. Faults on corroded cards drift. Run
+  MOJO2 /AUTO 3 times, keep the logs (copy MOJO2.LOG to RUN1.LOG ...),
+  and trust only what is the same in all of them.
+- The percentages under MOST LIKELY CAUSE are rule-of-thumb weights for a
+  pattern, not statistics. Say so when you quote them.
+- The human does the physical work. Ask for ONE measurement at a time,
+  say exactly which pins, which meter mode, and what a good and a bad
+  reading looks like. Card OUT and unpowered for resistance/diode mode.
+- Never tell the human to probe the FBI/TMU pins (fine-pitch PQFP) when
+  the same net can be reached at a DRAM pin, a resistor or the edge
+  connector.
+
+1. RUNNING MOJO2
+----------------
+  MOJO2 /AUTO         run everything (~30 s), write MOJO2.LOG, exit
+                      exit code 0 = TMU config + FB + texture passed
+  MOJO2 /AUTO /LONG   4 memory passes instead of 2
+  MOJO2               interactive menu (needs a human at the keyboard)
+  MOJO2 /AUTO /SIM:fblane:1:7   simulated fault - results are NOT real
+Logs: MOJO2.LOG (everything), M2INIT.LOG (3dfx init messages).
+Lane-to-chip names come from MOJO2.CFG: FBCHIP=a,b,c,d (physical chip
+number of lane 0..3). If it is wrong or missing, reports say "lane-1
+chip". Fix it with menu S -> 4 (lane identify, needs a scope) and S -> L.
+Interactive-only tools (need the human):
+  S -> 9  live frame buffer error monitor (beeps on errors) - use with
+          freeze spray, hot air, pressing on chips
+  S -> 0  single-bit toggle: one data bit toggles, everything else 0 -
+          scope the DQ pin on each DRAM, the one that does not follow is
+          the bad one
+  S -> 4  lane identify (which physical chip is lane 0..3)
+  V       test patterns on the monitor (human must describe the picture);
+          keys I/O (video clock delays), F (filter), Q (memory FIFO on/off);
+          output is always 16 bpp. Each pattern is read back (logged).
+
+2. HOW THE CARD WORKS (what you need to reason about logs)
+----------------------------------------------------------
+  PCI AD0-31 -> FBI (500-0003) <-> 4 frame buffer DRAMs (64-bit DQ bus)
+                FBI <-> RAMDAC (ICS5342/ATT20C409/TI) D0-D7 -> VGA out
+                RAMDAC PLL -> graphics clock (16 MHz init, 50 MHz games)
+                FBI -> TMU (500-0004) via FT bus; TMU -> FBI via TF bus
+                TMU <-> 4 texture DRAMs (64-bit)
+- Lane = 16-bit slice of a 64-bit memory word = one DRAM chip.
+  Frame buffer lane = pixel x mod 4.
+- Texture memory is NOT s mod 4 (2.10): the TMU reads a 2x2 bilinear
+  footprint at once, so it is interleaved by texel parity. Texture
+  BANK = (s odd) + 2 x (t odd), one DRAM chip each. Bank 0 = every texel
+  with s even AND t even. Errors on "s even" texels only (banks 0+2)
+  are the low half of the CPU write (PCI AD / FBI), not one chip.
+- A CPU write is 32 bit = 2 pixels: lanes 0+2 in AD0-15, lanes 1+3 in
+  AD16-31. Bit n of lanes 1+3 = PCI AD(n+16). Bit n of lanes 0+2 = AD n.
+- 565 colour: bits 15-11 red, 10-5 green, 4-0 blue.
+- Texture data is written by the CPU through the same PCI lines and read
+  back through the frame buffer. A frame buffer fault therefore shows up
+  in the texture tests too. Do not blame the TMU for the same lanes/bits.
+- mojo's "TMU Revision 0xdead / Number TMUs 57005": 0xdead is a
+  placeholder, never read from the card. It stays when (a) the FBI dither
+  table is not unique (section 5 FAIL, FBI side) or (b) the TMU config
+  pixels do not decode (section 6). Very often it is (a).
+- mojo's "FBI Memory: 0 MB": 3dfx sizing writes only ~4 pixels and gives
+  up on one bad read. On a marginal card it comes and goes. MOJO2
+  section 2 runs it 5 times and shows each check pixel.
+
+3. READING MOJO2.LOG - IN THIS ORDER
+------------------------------------
+1  PCI bus     FAIL = seating, gold fingers, 5V, BIOS did not assign
+               BAR0. Nothing else is meaningful until this passes.
+               2.9c lists every device answering. None at all = MOJO2
+               cannot reach PCI config space (EMM386/Windows), not a
+               card fault. Others but no Voodoo = the FBI ignores config
+               cycles: 5V, PCI CLK (B16 -> FBI 209), RST# (A15 -> buffer
+               -> FBI 11), IDSEL (A26 -> FBI 224), FRAME#/IRDY#/TRDY#/
+               DEVSEL#/STOP#. "1-2 bits off 121A:0001" = the Voodoo with
+               that AD line broken (finger + FBI pin are printed).
+               After a section 1 FAIL every other test is skipped ([ -- ])
+               and the parts behind it are "not tested": do not read the
+               missing results as faults.
+2  Init        "graphics clock readback ... = 16.0 MHz" must be ~16 MHz.
+               Idle-loop timeouts = FBI clock/power/DRAM holding the bus.
+               "5 tries: ... 0 MB xN" mixed with 2 MB = intermittent.
+               [WARN] SST_ variables: SST_FBIMEM_SIZE / SST_TMUMEM_SIZE
+               REPLACE detection (mojo, MOJO2 and games). Ask the human to
+               remove leftovers from AUTOEXEC.BAT before trusting sizes.
+               4 MB frame buffer: tests run with DRAM banking ON (like
+               games). /NOBANK (banking off) gives bogus errors on 4 MB.
+3  DAC bus     FAIL = D0-D7 between FBI and RAMDAC (or DAC power).
+               Walked through 2 registers; only bits wrong in BOTH count.
+               "[INFO] pixel read mask always reads ff" = normal for the
+               ICS5342 (good cards too).
+3b PCI lines   FAIL + "bit X copies bit Y" = two AD lines bridged.
+4  Frame buffer
+   - data lines table: which lane/bit reads 0 or 1 wrongly
+   - error map: errors in ONE buffer + ONE parity only = one DRAM chip
+   - lane interaction: a bit that fails only when ANOTHER bit differs =
+     two lines leak into each other. Same chip = neighbouring pins/vias.
+     Other chip = traces running side by side or a short. "mostly 1 read
+     as 0" without partner = pulled low / leak / weak joint.
+   - "memory or PCI write path?" (key experiment):
+       wait state helps            -> slow PCI line
+       CPU data fails, FBI-drawn
+       stripes AND ramps clean     -> CPU write path (PCI AD line, FBI
+                                      input pin)
+       FBI ramps fail, stripes ok  -> FBI->DRAM DQ lines disturbed while
+                                      writing words whose lanes differ
+       FBI stripes fail too        -> DRAM or read path
+       one-at-a-time as bad as
+       back-to-back                -> not a speed/crosstalk problem
+   - gate: "depends on <X>" = the condition under which the bit fails.
+     A data bit of the same CPU write = where those lines meet (FBI input
+     or traces running together); the PREVIOUS write = charge left on a
+     bus line; an x/y bit = DRAM address line or region.
+4b Write path  the key section since 2.2. (2.7: if 48+ of the 64 memory
+     bits fail - "whole memory bus" - the per-AD-line table means nothing:
+     think memory configuration, a second bank or chip driving the bus,
+     DRAM supply/clock, FBI memory controller. Do NOT blame the PCI FIFO.)
+     Per failing AD line:
+       follows the AD line      -> lost on the way IN. FIFO column fails
+                                   too = FBI PCI FIFO/input; otherwise the
+                                   FBI LFB/texture path. If 3b passed on
+                                   that line, the copper is fine: do NOT
+                                   send the human measuring fingers.
+       16-bit formats only      -> FBI pixel-pair path.
+       stays on the memory bit  -> memory side; FBI-drawn bands failing on
+                                   the same lanes = DRAM bus/chip. The
+                                   diagnosis lists FBI pin + DRAM pin.
+     4b's exact FBI-drawn checks (bands, 1-pixel fills) OVERRULE section
+     4's "FBI-drawn data is clean": its stripes keep bit pairs equal and
+     its ramps are only compared with themselves. (Learned on the Monster
+     3D: 2.1 blamed the PCI side, 4b showed the DRAM side.)
+       PCI line                 -> 3b fails too: finger/trace/via/FBI pin.
+4c Read path   (2.5) 4b only varies the way IN; every check reads back
+     through plain LFB reads (lanes 1+3 bit b ALWAYS on AD16+b). 4c reads
+     the same stored frame through the FBI's word swap / byte swizzle:
+       FOLLOWS the AD line      -> data in memory is RIGHT, the read goes
+                                   wrong: FBI LFB read path if 3b passes.
+                                   This OVERRULES 4b's "memory side" (4b
+                                   read through the same path). Diagnosis
+                                   says so; the FBI is the suspect.
+       STAYS on the memory bit  -> memory side confirmed.
+     Re-reads: wrong value changes between reads = made on the read;
+     the same every time = stored wrong OR a data-dependent misread.
+     Value map (all 65536 values in the failing lane): STUCK LOW/HIGH,
+     random per read, random per write, or DETERMINISTIC. "fails only
+     where bit P differs" + "a hard short" = bridge; + "N further bits
+     have a say, worse with many 1s" = marginal level (weak driver / leak
+     + supply or ground bounce). Answer "stuck or random?" from this.
+     Same failing bit on two chips with the SAME deciding bit (2.6
+     "twin" rule) = the part both share, the FBI. Confirmed on the
+     Monster 3D: FBI swap fixed it after new DRAMs and a full reflow did not.
+4d Whole FB    (2.8) every cell of 1/2/4 MB (front, back, Z/aux, 99%).
+     Errors here with section 4 clean = memory only 4d reaches (on 4 MB:
+     the second bank). "holds ANOTHER buffer's value" / aliasing = a bank
+     or address line that does not reach those chips.
+5  FBI render  fills/triangles FAIL with good memory = FBI core/clock.
+               Dither table FAIL alone explains mojo's 0xdead.
+6  TMU link    TMU does not answer: TMU clock pin 186, reset pin 208, TMU
+               power, FT bus. Constants wrong: a TF line.
+7  Texture     Same lanes/bits as section 4 = not the TMU (see 2.).
+               2.10: data table per BANK. "SHORT in bank N: I/Oa <-> I/Ob"
+               = two data lines of one texture DRAM touch; the check line
+               says how they read when written differently (1 wins / 0
+               wins / one copies the other) and how often. Neighbouring
+               pins (36/37 ...) = solder bridge, lifted pad, debris UNDER
+               the chip. Ask for ohms between those two pins on all four
+               texture DRAMs (card out): the one that reads low is it.
+               "SHORT between two texture DRAMs" = traces of two chips.
+               With a faulty FB (2.6) texels are judged only through good
+               FB bits ("Texture cells via good FB bits"). 3dfx sizing says
+               2 MB: MOJO2 probes above 2 MB (answers / mirrors / garbage).
+               Shift test: errors move with the texels = stored wrong;
+               stay on screen lanes = frame buffer side.
+8  TF bus      8-bit errors = TF line or TF timing.
+9/10 Sweeps    Section 10 lists FT/TF windows per clock and a retry with
+               the best delays. Retry passes, or a failing clock below a
+               passing one = delay table, not speed (SST_FT_CLK_DEL /
+               SST_TF0_CLK_DEL). fb errors at a clock = memory timing
+               (FB does not use FT/TF). Fails from N MHz up whatever the
+               delay = real speed limit: heat, caps, joints. '*' = failed
+               right after the clock change, passed on a repeat: ignore.
+               2.3: 'margin'/'edge' per clock; only 50 MHz decides FAIL.
+               A good Monster 3D sits on the edge at 41-47 MHz: normal.
+HEALTH ESTIMATE: per part, with the findings behind it (xN / /N). Quote
+it as an estimate. Low health on a part + a clear 4b/diagnosis line is
+the strongest case. Rules live in src/health.c, one ev() line each.
+Then DIAGNOSIS (numbered findings), MOST LIKELY CAUSE, and the one-screen
+RESULT page (what the human sees last on the DOS screen).
+
+4. DECISION TREE -> WHAT TO ASK THE HUMAN
+-----------------------------------------
+A) One DRAM chip (one lane, one buffer/parity):
+   1. S -> 4 to identify the chip, S -> L to store it.
+   2. Card out: diode mode, red on GND, black on the DQ pin, compare
+      with the same pin on a healthy chip (typ. ~0.4-0.7 V; open or near
+      0 V = bad).
+   3. Reflow that pin (flux), rerun. S -> 9 while pressing / heating.
+   4. Replace the chip only if the joint is proven good.
+B) Two lines interact (lane interaction / bridge):
+   1. Card out: resistance between the two nets (at DRAM pins or edge
+      fingers). Healthy pair for comparison (same bits, other lane).
+      Anything below ~1 MOhm that the healthy pair does not show = leak.
+   2. Inspect both traces and vias under magnification, clean with IPA
+      and a brush (corrosion, flux residue), reflow, rerun.
+C) CPU write path (PCI AD line), FBI-drawn data clean:
+   1. Map bit to AD line and edge finger (table below).
+   2. Card out: finger to GND and finger to neighbours, compare with a
+      healthy AD finger. Continuity finger -> FBI pin (beep).
+   3. Clean the gold fingers (eraser + IPA), inspect around the via.
+   4. Try another slot / PC to rule out the motherboard.
+   5. Workaround: SET SST_SLOWPCIWR=1 (only if the wait state helped).
+D) FBI->DRAM write side (ramps fail, stripes clean):
+   1. Identify the chips (S -> 4). Scope the DQ pin at the DRAM (easy to
+      reach) with S -> 0 single-bit toggle and with S -> 9 live traffic.
+      Look for mid-level voltages, slow edges, a level that sags when the
+      neighbour lane is driven. Compare with the same pin on a healthy
+      lane.
+   2. Card out: DQ pin to GND (pins 21/35/40) and to VCC (1/6/20), to its
+      neighbour pins, and between the two failing DQ nets. Compare with
+      healthy chips.
+   3. Continuity DRAM DQ pin -> FBI pin, check for series resistor packs
+      on the route.
+   4. Clean/reflow the DRAM pins and the FBI pins of those nets.
+F) Inside the FBI (4b: follows the AD line / 16-bit only / FBI write stage,
+   or 4c: follows the AD line on reads, AND 3b passes):
+   1. Do not ask for finger/trace measurements: 3b already sends the same
+      bit combination through the same copper without errors.
+   2. One cheap check: another PC / chipset (rules out the host).
+   3. Then the fix is an FBI (500-0003) swap from a donor card.
+E) Picture problems only (tests pass): menu V. Each pattern is read back
+   (READBACK OK / n BAD, logged): clean read-back + bad picture = video
+   output path; bad read-back = memory / write path. Ask the human to describe
+   each pattern. Try M (16/24-bit), I/O delays, Q (memory FIFO). A
+   setting that fixes it = marginal FBI->DAC timing; none = pixel data
+   line, video clock or DAC. 16-bit OK / 24-bit scrambled = 2x video
+   clock path between FBI and DAC. Narrow stripes at the SAME columns in
+   every pattern, showing pixels from elsewhere, read-back OK: use MOJO2
+   2.9+ (bottom line "16BPP 50MHZ", log line "3dfx video init: graphics clock
+   50 MHz, FT delay 5, TF delay 5" on FBI rev 2 / TMU rev 1). Up to 2.8
+   menu V opened before section 6 ran at a wrong clock/delays (MOJO2
+   bug, not the card). Stripes at a correct 50 MHz = video read path.
+After every repair step: MOJO2 /AUTO again, compare with the old log.
+When parts were replaced, ask the human to tick them in menu C (or add
+REPLACED=fbdram,txdram,fbi,tmu,dac to MOJO2.CFG) so the estimate stops
+blaming them. Reflowed joints (REWORKED=fbipins,fbdrampins,tmupins,
+txdrampins) and the freeze spray result (COLD=nochange|changes) go there
+too (menu C keys 6-9, F). A fault
+that is unchanged after new DRAMs points at the FBI's memory pins or a
+leak next to them; continuity (0 ohm) does not rule out a leak - measure
+between the failing pin and its partner pin (diagnosis lists both).
+
+5. REFERENCE
+------------
+PCI edge fingers of the AD lines (B = component side):
+  AD0 A58  AD1 B58  AD2 A57  AD3 B56  AD4 A55  AD5 B55  AD6 A54  AD7 B53
+  AD8 B52  AD9 A49 AD10 B48 AD11 A47 AD12 B47 AD13 A46 AD14 B45 AD15 A44
+ AD16 A32 AD17 B32 AD18 A31 AD19 B30 AD20 A29 AD21 B29 AD22 A28 AD23 B27
+ AD24 A25 AD25 B24 AD26 A23 AD27 B23 AD28 A22 AD29 B21 AD30 A20 AD31 B20
+EtronTech EM614163A (256Kx16 EDO, SOJ-40), used on Monster 3D:
+  1 VCC   2-5 I/O0-3   6 VCC   7-10 I/O4-7   11/12 NC   13 WE   14 RAS
+  20 VCC  21 VSS  27 OE  28 UCAS  29 LCAS  31-34 I/O8-11  35 VSS
+  36-39 I/O12-15  40 VSS
+  I/O7 = pin 10 (neighbours: pin 9 = I/O6, pin 11 = NC).
+Frame buffer lane -> DRAM (reference design): lane n bit b = FB_DATA_(16n+b)
+  = I/O b of chip FB-A/B/C/D (n = 0/1/2/3). FBI data pins: lane 0 = 27-45,
+  lane 1 = 46-63, lane 2 = 64-82, lane 3 = 83-102. Example: lane 1 bit 7 =
+  FBI 53 = FB-B pin 10. RAMDAC D0-D7 = FB_DATA_3..10 (shared lines).
+NETLIST.TXT (same folder) lists every net: chip, pin, name, probe point.
+FBI pin 209 = PCI_CLK, 210 = VCC (one forum image has them swapped).
+TMU: clock pin 186, reset pin 208. TMU VCC pins: 15 27 31 43 58 73 78
+  96 109 116 128 140 143 153 163 173 183 187 203.
+3dfx env vars: SST_FT_CLK_DEL=x / SST_TF0_CLK_DEL=y (FT/TF delays, hex),
+  SST_SLOWPCIWR=1 (PCI write wait state), SST_VIDEO_24BPP=0
+  (16-bit video), SST_FBIMEM_SIZE=2 (skip FB sizing), SST_INITDEBUG=1.
+SST-1 address map: registers at BAR0, LFB at +0x400000 (2048 bytes per
+  line), texture memory at +0x800000.
+
+6. KNOWN PITFALLS (learned the hard way)
+----------------------------------------
+- Same numbers, different verdicts: a rule sitting on a threshold. Look
+  at the raw tables (error rates, 2x2 tables), not just the verdict.
+- A "partner bit" found in one run but not the next is noise or drift.
+- Frame buffer faults make texture, TMU-config and dither tests fail.
+  Fix the frame buffer first.
+- mojo and MOJO2 both end with 3dfx's shutdown; one cannot leave the
+  card in a state the other cannot recover from. A different result on
+  the next run is the card, not the tool.
+- DOSBox-X's emulated Voodoo cannot read back the DAC PLL (reads FF);
+  MOJO2 ignores that.
+- Leftover SET SST_TMUMEM_SIZE=2 in AUTOEXEC.BAT made an 8 MB card look
+  like 2 MB of texture memory in mojo AND MOJO2. Check section 2 first.
+- MOJO2 2.6 tested 4 MB frame buffers with DRAM banking off: huge,
+  meaningless errors. Use 2.7 or later.
+- Up to 2.9: on 4 MB frame buffers, tests 3-8 started ON THEIR OWN from
+  the menu read back through an unbanked frame buffer (all bits wrong,
+  mostly 0 read as 1); "Run all" was fine. Fixed in 2.9b. Compare a
+  single-test failure with a full run before believing it.
+- Up to 2.8: menu V opened before the tests ran at a wrong clock / wrong
+  FT/TF delays: stripes at fixed columns, READBACK OK. Not the card.
+
+7. REPORT BACK TO THE HUMAN LIKE THIS
+-------------------------------------
+- One line: what is broken, how sure, based on which runs.
+- What is most likely OK (so they stop worrying about it).
+- The next single measurement or action, with pins and expected values.
+- What result would confirm or rule out the suspect.

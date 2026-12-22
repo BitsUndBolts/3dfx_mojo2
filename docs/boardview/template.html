@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voodoo1 Board View</title>
+<meta name="description" content="Interactive board view of a 3dfx Voodoo Graphics (Voodoo1) card in the Diamond Monster 3D layout: every pin of the FBI, TMU, RAMDAC, DRAMs, video switch and PCI edge, and where each net goes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Board viewer: toolbar, board canvas (left) + inspector (right), then netlist, cross-check, sources. */
+:root{
+  --bg:#eef0eb; --panel:#f9faf7; --ink:#1a2320; --muted:#56635e; --line:#cdd5cb; --accent:#a35f1c;
+  --hl:#ffd23f; --sel:#38e1ff; --on:#9df0ff;
+  --pcb:#16382a; --pcb-edge:#0b1f15; --pcb-line:#2d5a45; --silk:#e9efe9; --silk-dim:#9fb8aa;
+  --body:#1f2426; --body-edge:#090c0d; --body-ink:#c9d1cd; --pad:#c4c9c6; --gold:#d6a84a; --metal:#8e979b;
+  --g-pci:#d6a84a; --g-fbmem:#5ea8e6; --g-texmem:#b28be8; --g-fttf:#3fc3ad; --g-dac:#e679b4; --g-video:#f08f6a;
+  --g-clock:#ff9d2e; --g-power:#e5533d; --g-gnd:#6c7d76; --g-strap:#9bcf53; --g-nc:#3e4d46;
+  --ok:#2e7d4f; --warn:#a86b12; --bad:#c0392b;
+  --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --text:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1513; --panel:#151f1b; --ink:#e2e9e4; --muted:#93a39b; --line:#2a3833; --accent:#dc9550;
+  --ok:#4caf74; --warn:#d9a03a; --bad:#e0604f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1513; --panel:#151f1b; --ink:#e2e9e4; --muted:#93a39b; --line:#2a3833; --accent:#dc9550;
+  --ok:#4caf74; --warn:#d9a03a; --bad:#e0604f; color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--text);font-size:15px;line-height:1.5}
+.wrap{max-width:1600px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+h1,h2,h3{font-family:var(--display);font-weight:600;letter-spacing:.01em;margin:0;text-wrap:balance}
+h1{font-size:2.3rem;line-height:1}
+h2{font-size:1.5rem;margin-bottom:10px}
+h3{font-size:1.1rem}
+p{margin:0}
+a{color:var(--accent)}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.small{font-size:.82rem;color:var(--muted)}
+header.top{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-end;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:12px;margin-bottom:14px}
+.sub{color:var(--muted);max-width:76ch;margin-top:6px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:10px}
+.search{position:relative;flex:1 1 300px;min-width:0;max-width:540px}
+.search input{width:100%;font:500 .95rem var(--mono);padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.results{position:absolute;z-index:30;left:0;right:0;top:100%;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:6px;max-height:360px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.results button{display:flex;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);padding:7px 10px;font:inherit;cursor:pointer;border-bottom:1px solid var(--line)}
+.results button:hover,.results button:focus-visible,.results button.act{background:var(--bg)}
+.results .k{font-family:var(--mono);font-size:.85rem;min-width:9em;white-space:nowrap}
+.results .d{color:var(--muted);font-size:.85rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{font:600 .85rem var(--text);border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:7px 11px;cursor:pointer;min-height:36px}
+.btn:hover{border-color:var(--ink)}
+.btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,svg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:16px;align-items:start}
+@media (max-width:1050px){.grid{grid-template-columns:minmax(0,1fr)}}
+.boardbox{position:relative;background:#09140f;border-radius:10px;overflow:hidden;border:1px solid var(--line);min-width:0}
+#board{display:block;width:100%;height:min(76vh,860px);min-height:360px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#board.drag{cursor:grabbing}
+.zoombar{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.zoombar .btn{background:rgba(9,20,15,.85);color:#e9efe9;border-color:#3b5446;min-width:38px;font-family:var(--mono);padding:6px 0}
+.hint{position:absolute;left:10px;top:10px;font:500 .72rem var(--mono);color:#b9cbc1;background:rgba(9,20,15,.78);border:1px solid #2b4337;border-radius:5px;padding:4px 8px;pointer-events:none;max-width:calc(100% - 70px)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 10px;font:500 .74rem var(--mono);color:#dfe8e1;background:#0a1610;padding:8px 12px;border-top:1px solid #23392d}
+.legend button{display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 4px;border-radius:3px;min-height:26px}
+.legend button[aria-pressed="true"]{outline:1px solid #dfe8e1}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block;flex:none}
+.tip{position:absolute;pointer-events:none;z-index:20;background:rgba(8,16,12,.96);color:#eef3ef;border:1px solid #3b5446;border-radius:6px;padding:7px 9px;font:500 .78rem/1.45 var(--mono);max-width:min(380px,calc(100% - 20px));box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.tip b{color:var(--hl);font-weight:600}
+.tip .tn{color:#9fe7ff}
+.tip .tl{display:block;color:#b8c6bf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tip .th{color:#8ea59a;font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;margin-top:4px;display:block}
+/* ---- board svg ---- */
+.pcb{fill:var(--pcb);stroke:var(--pcb-line);stroke-width:2}
+.bracket{fill:var(--metal);stroke:#5d6569}
+.silk{fill:var(--silk);font-family:var(--mono)}
+.silkd{font-family:var(--display);font-weight:700;letter-spacing:.06em}
+.silkbox{fill:none;stroke:var(--silk);stroke-width:1.4;opacity:.6}
+.backbox{fill:#0f2a1e;stroke:#e9efe9;stroke-width:2;stroke-dasharray:10 7;opacity:.95}
+.ghost{fill:none;stroke:#e9efe9;stroke-width:1.6;stroke-dasharray:5 4;opacity:.75;pointer-events:none}
+.cbody{fill:var(--body);stroke:var(--body-edge);stroke-width:1.2}
+.cbody.hot{stroke:var(--hl);stroke-width:2}
+.shell{fill:#5d666a;stroke:#2d3436;stroke-width:1.5}
+.shell2{fill:#3a4245;stroke:#202628;stroke-width:1}
+.xbody{fill:#c7cdd0;stroke:#7a8387;stroke-width:1.5}
+.mark{fill:#0b0e0f;stroke:#3a4245;stroke-width:.8}
+.cref{fill:#f2f5f3;font-family:var(--display);font-weight:700;letter-spacing:.04em;text-anchor:middle;pointer-events:none}
+.cfn{fill:var(--hl);font-family:var(--display);font-weight:600;letter-spacing:.05em;text-anchor:middle;pointer-events:none}
+.cpart{fill:#93a09a;font-family:var(--mono);text-anchor:middle;pointer-events:none}
+.pad{fill:var(--pad);cursor:pointer}
+.colors .pad{fill:var(--gc,var(--pad))}
+.finger{fill:var(--gold)}
+.colors .finger{fill:var(--gc,var(--gold))}
+.pad.dim{opacity:.18}
+.pad.on{fill:var(--on)!important;opacity:1}
+.pad.sel{fill:var(--sel)!important;stroke:#fff;stroke-width:1;opacity:1;vector-effect:non-scaling-stroke}
+.pad.hov{fill:var(--hl)!important;opacity:1}
+.pad.hov0{fill:#fff!important;stroke:var(--hl);stroke-width:2;vector-effect:non-scaling-stroke;opacity:1}
+.part{fill:#b9bdb8;stroke:#4c5550;stroke-width:.6;cursor:help}
+.part.e{fill:#d7dcdc}
+.part.t{fill:#d99b38}
+.part.rp{fill:#2a2f31}
+.pref{fill:var(--silk);font-family:var(--mono);font-size:9px;pointer-events:none}
+.pn,.pnm{font-family:var(--mono);pointer-events:none;display:none}
+.pn{fill:#d6e2db}
+.pnm{fill:#9fe7ff}
+.lodA .pn.big{display:block}
+.lodA.names .pnm.big{display:block}
+.lodB .pn{display:block}
+.lodB.names .pnm{display:block}
+.rat{stroke:var(--hl);stroke-width:1.6;fill:none;opacity:.95;pointer-events:none;vector-effect:non-scaling-stroke}
+.rat.s{stroke:var(--sel);stroke-dasharray:6 4}
+.ratdot{fill:none;stroke:var(--hl);stroke-width:2;pointer-events:none;vector-effect:non-scaling-stroke}
+.ratdot.s{stroke:var(--sel)}
+/* ---- inspector ---- */
+.inspector{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0;max-height:calc(min(76vh,860px) + 44px);overflow:auto}
+@media (max-width:1050px){.inspector{max-height:none}}
+.pinhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.pinnum{font-family:var(--display);font-size:2.8rem;line-height:.9;font-weight:700;color:var(--accent)}
+.pinchip{font-family:var(--display);font-size:1.45rem;font-weight:600}
+.pinname{font-family:var(--mono);font-size:1.05rem;overflow-wrap:anywhere}
+.tag{display:inline-block;font:500 .7rem var(--mono);padding:2px 7px;border-radius:3px;color:#101614;vertical-align:middle;white-space:nowrap}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:.88rem;margin:0}
+.kv dt{font-family:var(--mono);color:var(--muted);font-size:.76rem;padding-top:2px}
+.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.netbtn{font:600 .95rem var(--mono);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:2px 8px;cursor:pointer}
+.netbtn:hover{border-color:var(--ink)}
+.conns{display:flex;flex-direction:column;gap:4px}
+.conn{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:6px 9px;font:inherit;text-align:left;cursor:pointer;min-height:36px}
+.conn:hover{border-color:var(--ink)}
+.conn.me{border-color:var(--sel)}
+.conn .cc{font-family:var(--mono);font-weight:600;min-width:7.5em;white-space:nowrap}
+.conn .cn{font-family:var(--mono);font-size:.8rem;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conn .best{margin-left:auto;font:600 .66rem var(--mono);color:var(--ok);white-space:nowrap}
+.callout{border-left:3px solid var(--accent);padding-left:12px;font-size:.9rem;display:flex;flex-direction:column;gap:4px}
+.callout.warn{border-left-color:var(--warn)}
+.callout .lbl{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+textarea{width:100%;min-height:60px;resize:vertical;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+.start ol{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.kbd{font:500 .78rem var(--mono);border:1px solid var(--line);border-radius:4px;padding:0 5px;background:var(--bg)}
+/* ---- lower sections ---- */
+section.block{margin-top:32px}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);max-height:540px}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);position:sticky;top:0;background:var(--panel);z-index:1}
+.plink{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);cursor:pointer;background:none;border:0;font:inherit;padding:0}
+.plink:hover{text-decoration-color:var(--ink)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.filters input{font:500 .9rem var(--mono);padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);min-width:0;flex:1 1 220px;max-width:360px}
+.xc{display:grid;gap:10px}
+.xi{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+.xi .lv{font:600 .7rem var(--mono);text-transform:uppercase;letter-spacing:.06em;padding:3px 7px;border-radius:3px;align-self:start;color:#fff}
+.lv.conflict{background:var(--bad)} .lv.same{background:var(--ok)} .lv.note{background:var(--warn)}
+.xi .w{font-weight:600}
+.xi .chk{grid-column:2;font-family:var(--mono);font-size:.82rem;color:var(--accent)}
+.src{display:grid;gap:6px;font-size:.9rem;padding-left:1.2em}
+.src li{overflow-wrap:anywhere}
+@media (max-width:640px){h1{font-size:1.9rem}#board{height:max(320px,min(62vh,82vw));min-height:0}.hint{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div>
+    <div class="eyebrow">3dfx Voodoo Graphics · SST-1 · Diamond Monster 3D layout</div>
+    <h1>Voodoo1 Board View</h1>
+    <p class="sub">Every pin of the FBI, TMU, RAMDAC, frame buffer and texture DRAMs, video switch and PCI edge, with its name and where it connects. Hover a pin to trace its net, click to pin it and read the details.</p>
+  </div>
+  <div class="small mono" id="stats"></div>
+</header>
+
+<div class="toolbar">
+  <div class="search">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search: FBI 53 · U9 2 · B27 · AD23 · GRX_CLK · lane 1 bit 7" aria-label="Search pins and nets">
+    <div class="results" id="results" hidden></div>
+  </div>
+  <button class="btn" id="bColors" aria-pressed="true" title="Colour pads by function">Colours</button>
+  <button class="btn" id="bNames" aria-pressed="true" title="Show pin names when zoomed in">Pin names</button>
+  <button class="btn" id="bLines" aria-pressed="true" title="Draw lines to connected pins">Net lines</button>
+  <button class="btn" id="bClear">Clear</button>
+</div>
+
+<div class="grid">
+  <div class="boardbox">
+    <svg id="board" role="application" aria-label="Voodoo1 board. Scroll to zoom, drag to pan, hover or tap a pin." tabindex="0"></svg>
+    <div class="hint" id="hint">scroll / pinch = zoom at cursor · drag = pan · double-click = zoom in · hover = trace · click = select</div>
+    <div class="zoombar">
+      <button class="btn" id="zIn" aria-label="Zoom in">+</button>
+      <button class="btn" id="zOut" aria-label="Zoom out">−</button>
+      <button class="btn" id="zFit" aria-label="Fit board">fit</button>
+    </div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="legend" id="legend" aria-label="Highlight a group"></div>
+  </div>
+  <aside class="inspector" id="insp" aria-live="polite"></aside>
+</div>
+
+<section class="block" id="netlist">
+  <h2>Netlist</h2>
+  <div class="filters">
+    <input id="nq" type="search" placeholder="Filter nets, pins or notes" aria-label="Filter netlist">
+    <span class="small" id="ncount"></span>
+  </div>
+  <div class="tablewrap">
+    <table><thead><tr><th>Net</th><th>Group</th><th>Pins</th><th>Notes</th></tr></thead><tbody id="ntb"></tbody></table>
+  </div>
+</section>
+
+<section class="block" id="xcheck">
+  <h2>Cross-check of the sources</h2>
+  <p class="sub" style="margin-bottom:12px">Pin names come from the forum pinout images. Every chip was compared pin by pin with the Obsidian GE schematic and the 50SB replica schematic.</p>
+  <div class="xc" id="xc"></div>
+</section>
+
+<section class="block" id="sources">
+  <h2>Sources and caveats</h2>
+  <ul class="src" id="srclist"></ul>
+  <ul class="src" style="margin-top:10px">
+    <li><b>Layout</b> follows a Diamond Monster 3D (1997, rev A). Positions are traced from photos; pad positions of the VGA connectors are drawn schematically. Other Voodoo1 cards (Orchid Righteous 3D, Canopus Pure3D, …) use the same chips and nets but a different layout and different designators.</li>
+    <li><b>Back side.</b> The only IC on the back of the Monster 3D is U11, the video switch. It is drawn in the "back side" box, and its real position (under the RAMDAC) is marked with a dashed outline. PCI side A fingers are in the same box, at the same position as side B.</li>
+    <li><b>Board-level parts differ between cards.</b> Series resistors, resistor packs and pull-ups come from the reference designs unless a note says "Monster 3D". If a net reads open, look for a resistor or resistor pack in between.</li>
+    <li>Passives drawn on the board (C, R, L, RP) are landmarks: their connections are not in the netlist unless a note says so.</li>
+    <li>The page is generated: edit <span class="mono">docs/boardview/netlist.py</span>, then run <span class="mono">python3 build.py</span>. Bench notes stay in your browser only.</li>
+  </ul>
+</section>
+</div>
+
+<script>
+const DATA = /*NETLIST*/;
+(function(){
+"use strict";
+const NS="http://www.w3.org/2000/svg";
+const svg=document.getElementById("board");
+const chips=DATA.chips, nets=DATA.nets, GEO=DATA.geometry, B=DATA.board;
+const GROUPS=[["pci","PCI"],["fbmem","FB memory"],["texmem","Texture memory"],["fttf","FBI↔TMU"],["dac","RAMDAC"],["video","Video"],["clock","Clocks"],["power","Power"],["gnd","GND"],["strap","Straps"],["nc","Unused"]];
+const GLABEL=Object.fromEntries(GROUPS);
+const BIGNET=n=>nets[n].pins.length>48;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function el(t,a,p){const e=document.createElementNS(NS,t);if(a)for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+function txt(t,a,p,s){const e=el(t,a,p);e.textContent=s;return e}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null||v==="")localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
+const ly=c=>DATA.layout[c];
+const ref=c=>chips[c].ref+(!DATA.refs_confirmed&&/^(FB[A-D]|TX\d)$/.test(c)?"?":"");
+const cname=c=>ref(c)+" "+chips[c].label;
+function pinLabel(c,n){return ref(c)+" "+(c==="PCI"?"":"pin ")+n}
+function netOf(c,n){return chips[c].pins[n].net}
+function grpOf(net){return (nets[net]&&nets[net].group)||"nc"}
+
+/* =============================== drawing =============================== */
+const world=el("g",{id:"world"},svg);
+const gBoard=el("g",{},world), gParts=el("g",{},world), gChips=el("g",{},world), gText=el("g",{},world);
+const gTop=el("g",{},world), gRatS=el("g",{},world), gRatH=el("g",{},world);
+const PADEL={}, PADPOS={};     // "CHIP:n" -> element / {x,y}
+function drawBoard(){
+  const [bx,by,bw,bh]=B.bracket;
+  el("rect",{class:"bracket",x:bx,y:by,width:bw,height:bh,rx:4},gBoard);
+  el("path",{class:"pcb",d:B.outline},gBoard);
+  for(const s of B.silk){txt("text",{class:"silk"+(s.b?" silkd":""),x:s.x,y:s.y,"font-size":s.s,"text-anchor":"middle"},gBoard,s.t)}
+  // back side box
+  const [x,y,w,h]=B.back_box;
+  el("rect",{class:"backbox",x,y,width:w,height:h,rx:10},gBoard);
+  txt("text",{class:"silk silkd",x:x+18,y:y+34,"font-size":26},gBoard,"BACK SIDE");
+  txt("text",{class:"silk",x:x+18,y:y+56,"font-size":13,fill:"#b9cbc1"},gBoard,"solder side of the card · U11 sits under the RAMDAC (dashed outline on the front)");
+  txt("text",{class:"silk",x:GEO.PCI.pads[0].x-6,y:y+30,"font-size":13},gBoard,"PCI side A (solder side), same position as side B above  →  A1 at the bracket end");
+  const g=B.ghost;
+  el("rect",{class:"ghost",x:g.x-g.w/2,y:g.y-g.h/2,width:g.w,height:g.h,rx:3},gTop);
+  txt("text",{class:"silk",x:g.x+4,y:g.y,"font-size":10,"text-anchor":"middle",opacity:.9,"pointer-events":"none",transform:`rotate(-90 ${g.x+4} ${g.y})`},gTop,g.ref+" on back");
+}
+function drawParts(){
+  for(const p of DATA.parts){
+    const g=el("g",{"data-part":p.ref},gParts);
+    const v=p.rot%180!==0;
+    if(p.kind==="e"){el("rect",{class:"part e",x:p.x-15,y:p.y-15,width:30,height:30,rx:4},g);el("circle",{cx:p.x,cy:p.y,r:12,fill:"#eef0f0",stroke:"#8b9393"},g)}
+    else if(p.kind==="t"){const w=v?16:28,h=v?28:16;el("rect",{class:"part t",x:p.x-w/2,y:p.y-h/2,width:w,height:h,rx:2},g)}
+    else if(p.kind==="rp"){const w=v?16:34,h=v?34:16;el("rect",{class:"part rp",x:p.x-w/2,y:p.y-h/2,width:w,height:h,rx:2},g)}
+    else{const w=v?10:22,h=v?22:10;el("rect",{class:"part",x:p.x-w/2,y:p.y-h/2,width:w,height:h,rx:1.5},g)}
+    txt("text",{class:"pref",x:p.x+(v?9:0),y:p.y+(v?3:-11),"text-anchor":v?"start":"middle"},g,p.ref);
+  }
+}
+function chipLabels(c,G){
+  const [x,y,w,h]=G.body, cx=x+w/2, cy=y+h/2, ch=chips[c];
+  const big=Math.min(w,h);
+  if(G.kind==="qfp"||G.kind==="plcc"){
+    txt("text",{class:"cfn",x:cx,y:cy-big*.06,"font-size":big*.17},gChips,ch.label);
+    txt("text",{class:"cref",x:cx,y:cy+big*.12,"font-size":big*.1},gChips,ref(c));
+    txt("text",{class:"cpart",x:cx,y:cy+big*.22,"font-size":big*.05},gChips,ch.part);
+  }else if(G.kind==="dual"&&h>200){
+    txt("text",{class:"cfn",x:cx,y:cy-14,"font-size":22},gChips,ch.label);
+    txt("text",{class:"cref",x:cx,y:cy+12,"font-size":20},gChips,ref(c));
+    txt("text",{class:"cpart",x:cx,y:cy+30,"font-size":8},gChips,"EM614163A");
+  }else if(G.kind==="dual"){
+    txt("text",{class:"cref",x:cx,y:y-(h>w?12:24),"font-size":12},gChips,ref(c)+" · "+ch.label);
+  }else if(G.kind==="xtal"){
+    txt("text",{class:"cpart",x:cx,y:cy+4,"font-size":11,fill:"#333"},gChips,"14.318");
+    txt("text",{class:"cref",x:x+w+14,y:cy+5,"font-size":13},gChips,ref(c));
+  }else if(G.kind==="db15"){
+    txt("text",{class:"cref",x:cx,y:y-8,"font-size":16},gChips,ch.ref+" · "+ch.label);
+  }
+}
+function drawChip(c){
+  const G=GEO[c], ch=chips[c];
+  const g=el("g",{"data-chip":c},gChips);
+  if(G.body){const [x,y,w,h]=G.body;
+    if(G.kind==="db15"){el("rect",{class:"shell",x,y,width:w,height:h,rx:4},g);
+      el("rect",{class:"shell2",x:x+22,y:y+38,width:w-60,height:h-76,rx:10},g);
+      for(const yy of [y+22,y+h-22]){el("circle",{cx:x+w-40,cy:yy,r:9,fill:"#aeb6b9",stroke:"#2d3436"},g)}}
+    else if(G.kind==="xtal")el("rect",{class:"xbody",x,y,width:w,height:h,rx:h/2},g);
+    else el("rect",{class:"cbody","data-body":c,x,y,width:w,height:h,rx:G.kind==="qfp"?5:3},g);
+  }
+  for(const m of G.marks){
+    if(m.k==="dot")el("circle",{class:"mark",cx:m.x,cy:m.y,r:m.r},g);
+    else if(m.k==="notch")el("circle",{class:"mark",cx:m.x,cy:m.y,r:m.r,fill:"#0b0e0f"},g);
+  }
+  if(c!=="PCI")chipLabels(c,G);
+  const tiny=G.kind==="qfp";
+  const fine=G.kind==="dual"&&ly(c).pitch<7;
+  const nsz=tiny?3:(G.kind==="edge"?5:fine?3.6:5.6), msz=tiny?2.7:(G.kind==="edge"?4.6:fine?3.3:5.2);
+  for(const p of G.pads){
+    const k=c+":"+p.n, pin=ch.pins[p.n]; if(!pin)continue;
+    const cls=(G.kind==="edge"?"pad finger":"pad");
+    const e=p.round?el("circle",{class:cls,cx:p.x,cy:p.y,r:p.w/2,"data-k":k},g)
+                   :el("rect",{class:cls,x:(p.x-p.w/2).toFixed(2),y:(p.y-p.h/2).toFixed(2),width:p.w,height:p.h,rx:G.kind==="edge"?1.5:.6,"data-k":k},g);
+    e.style.setProperty("--gc","var(--g-"+grpOf(pin.net)+")");
+    PADEL[k]=e; PADPOS[k]={x:p.x,y:p.y,c};
+    pinText(G,p,pin,nsz,msz,!tiny);
+  }
+}
+function pinText(G,p,pin,nsz,msz,big){
+  const cl=big?" big":"";
+  const num=String(p.n), name=pin.name;
+  if(G.kind==="edge"){
+    txt("text",{class:"pn"+cl,x:p.x,y:p.y+p.h/2+7,"font-size":nsz,"text-anchor":"middle"},gText,num);
+    txt("text",{class:"pnm"+cl,x:p.x+1.7,y:p.y,"font-size":msz,"text-anchor":"middle",style:"fill:#10201a;font-weight:600",transform:`rotate(-90 ${p.x+1.7} ${p.y})`},gText,name);
+    return;
+  }
+  if(G.kind==="db15"){
+    txt("text",{class:"pn"+cl,x:p.x,y:p.y+2,"font-size":6,"text-anchor":"middle",style:"fill:#111"},gText,num);
+    txt("text",{class:"pnm"+cl,x:p.x+9,y:p.y+2,"font-size":5,"text-anchor":"start"},gText,name);
+    return;
+  }
+  const hw=p.w/2, hh=p.h/2, gap=big?1.6:1.2;
+  let a,b;
+  switch(p.s){
+    case "l": a={x:p.x-hw-gap,y:p.y+nsz*.35,an:"end"}; b={x:p.x+hw+gap,y:p.y+msz*.35,an:"start"}; break;
+    case "r": a={x:p.x+hw+gap,y:p.y+nsz*.35,an:"start"}; b={x:p.x-hw-gap,y:p.y+msz*.35,an:"end"}; break;
+    case "t": a={x:p.x+nsz*.35,y:p.y-hh-gap,an:"start",r:1}; b={x:p.x+msz*.35,y:p.y+hh+gap,an:"end",r:1}; break;
+    default:  a={x:p.x+nsz*.35,y:p.y+hh+gap,an:"end",r:1}; b={x:p.x+msz*.35,y:p.y-hh-gap,an:"start",r:1};
+  }
+  const A={class:"pn"+cl,x:a.x.toFixed(2),y:a.y.toFixed(2),"font-size":nsz,"text-anchor":a.an};
+  if(a.r)A.transform=`rotate(-90 ${a.x.toFixed(2)} ${a.y.toFixed(2)})`;
+  txt("text",A,gText,num);
+  if(G.kind==="xtal")return;
+  const M={class:"pnm"+cl,x:b.x.toFixed(2),y:b.y.toFixed(2),"font-size":msz,"text-anchor":b.an};
+  if(b.r)M.transform=`rotate(-90 ${b.x.toFixed(2)} ${b.y.toFixed(2)})`;
+  txt("text",M,gText,name.length>16?name.slice(0,15)+"…":name);
+}
+drawBoard(); drawParts();
+for(const c in GEO)drawChip(c);
+
+/* =============================== view: zoom / pan =============================== */
+let K=1, TX=0, TY=0, KFIT=1;
+const VIEW={x:40,y:60,w:1910,h:1360};          // board + back box
+function apply(){
+  world.setAttribute("transform",`translate(${TX.toFixed(2)} ${TY.toFixed(2)}) scale(${K.toFixed(5)})`);
+  svg.classList.toggle("lodA",K>=1.3);
+  svg.classList.toggle("lodB",K>=2.2);
+}
+function size(){const r=svg.getBoundingClientRect();return {w:r.width,h:r.height,l:r.left,t:r.top}}
+function fit(){
+  const s=size(); KFIT=Math.min(s.w/VIEW.w,s.h/VIEW.h);
+  K=KFIT; TX=(s.w-VIEW.w*K)/2-VIEW.x*K; TY=(s.h-VIEW.h*K)/2-VIEW.y*K; apply();
+}
+function clampK(k){return Math.max(KFIT*0.6,Math.min(30,k))}
+function zoomAt(f,sx,sy){            // sx, sy: position inside the svg, in css px
+  const nk=clampK(K*f); const wx=(sx-TX)/K, wy=(sy-TY)/K;
+  K=nk; TX=sx-wx*K; TY=sy-wy*K; apply();
+}
+function toWorld(cx,cy){const s=size();return {x:(cx-s.l-TX)/K,y:(cy-s.t-TY)/K}}
+svg.addEventListener("wheel",e=>{
+  e.preventDefault();
+  const s=size(); let d=e.deltaY; if(e.deltaMode===1)d*=33; else if(e.deltaMode===2)d*=s.h;
+  zoomAt(Math.exp(-d*(e.ctrlKey?0.01:0.0018)),e.clientX-s.l,e.clientY-s.t);
+  hideHover();
+},{passive:false});
+const ptrs=new Map(); let drag=null, pinch=null, moved=false;
+svg.addEventListener("pointerdown",e=>{
+  if(e.button!==0&&e.pointerType==="mouse")return;
+  svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===1){drag={x:e.clientX,y:e.clientY,tx:TX,ty:TY,target:e.target};moved=false}
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];const s=size();
+    const mx=(a.x+b.x)/2-s.l,my=(a.y+b.y)/2-s.t;
+    pinch={d:Math.hypot(a.x-b.x,a.y-b.y),k:K,w:{x:(mx-TX)/K,y:(my-TY)/K}};drag=null;moved=true;hideHover()}
+});
+svg.addEventListener("pointermove",e=>{
+  if(!ptrs.has(e.pointerId)){hover(e);return}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const s=size();
+    const mx=(a.x+b.x)/2-s.l,my=(a.y+b.y)/2-s.t;
+    K=clampK(pinch.k*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d); TX=mx-pinch.w.x*K; TY=my-pinch.w.y*K; apply(); return}
+  if(drag){const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+    if(!moved&&Math.hypot(dx,dy)>4){moved=true;svg.classList.add("drag");hideHover()}
+    if(moved){TX=drag.tx+dx;TY=drag.ty+dy;apply()}}
+});
+function endPtr(e){
+  const had=ptrs.has(e.pointerId); ptrs.delete(e.pointerId);
+  if(ptrs.size<2)pinch=null;
+  if(ptrs.size===0){svg.classList.remove("drag");
+    if(had&&drag&&!moved&&e.type==="pointerup"){const t=drag.target, k=t&&t.getAttribute&&t.getAttribute("data-k");
+      if(k){selectPin(k,false)} else if(e.pointerType!=="mouse"){hideHover()}}
+    drag=null}
+}
+svg.addEventListener("pointerup",endPtr); svg.addEventListener("pointercancel",endPtr);
+svg.addEventListener("pointerleave",()=>{if(!ptrs.size)hideHover()});
+svg.addEventListener("dblclick",e=>{e.preventDefault();const s=size();zoomAt(e.shiftKey?0.5:2,e.clientX-s.l,e.clientY-s.t)});
+svg.addEventListener("keydown",e=>{const s=size();
+  if(e.key==="+"||e.key==="=")zoomAt(1.4,s.w/2,s.h/2);
+  else if(e.key==="-"||e.key==="_")zoomAt(1/1.4,s.w/2,s.h/2);
+  else if(e.key==="0")fit();
+  else if(e.key==="Escape")clearAll();
+  else if(e.key.startsWith("Arrow")){const d=60;TX+=e.key==="ArrowLeft"?d:e.key==="ArrowRight"?-d:0;TY+=e.key==="ArrowUp"?d:e.key==="ArrowDown"?-d:0;apply()}
+  else return; e.preventDefault()});
+document.getElementById("zIn").onclick=()=>{const s=size();zoomAt(1.5,s.w/2,s.h/2)};
+document.getElementById("zOut").onclick=()=>{const s=size();zoomAt(1/1.5,s.w/2,s.h/2)};
+document.getElementById("zFit").onclick=fit;
+let lastSize=null, booted=false;
+new ResizeObserver(()=>{const s=size();if(!s.w||!s.h)return;
+  if(!lastSize){if(!booted)fit()}else{const c=toWorld(lastSize.l+lastSize.w/2,lastSize.t+lastSize.h/2);
+    const oldFit=KFIT;KFIT=Math.min(s.w/VIEW.w,s.h/VIEW.h);K=K*KFIT/oldFit;TX=s.w/2-c.x*K;TY=s.h/2-c.y*K;apply()}
+  lastSize=s}).observe(svg);
+function focusOn(keys,maxK){
+  const pts=keys.map(k=>PADPOS[k]).filter(Boolean); if(!pts.length)return;
+  const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
+  let x0=Math.min(...xs)-60,x1=Math.max(...xs)+60,y0=Math.min(...ys)-60,y1=Math.max(...ys)+60;
+  const s=size(); let k=Math.min(s.w/(x1-x0),s.h/(y1-y0)); k=Math.max(KFIT,Math.min(maxK||6,k));
+  K=k; TX=s.w/2-(x0+x1)/2*K; TY=s.h/2-(y0+y1)/2*K; apply();
+}
+
+/* =============================== hover =============================== */
+const tip=document.getElementById("tip"), box=svg.parentElement;
+let hovKey=null;
+function others(net,k){return nets[net].pins.map(([c,p])=>c+":"+p).filter(x=>x!==k)}
+function drawRats(layer,k,cls){
+  layer.textContent=""; if(!showLines)return;
+  const net=netOf(...k.split(":")); if(BIGNET(net))return;
+  const a=PADPOS[k]; if(!a)return;
+  for(const o of others(net,k)){const b=PADPOS[o];if(!b)continue;
+    el("line",{class:"rat"+cls,x1:a.x,y1:a.y,x2:b.x,y2:b.y},layer);
+    el("circle",{class:"ratdot"+cls,cx:b.x,cy:b.y,r:(GEO[b.c].kind==="qfp"?5:9)},layer)}
+}
+function mark(keys,cls){for(const k of keys){const e=PADEL[k];if(e)e.classList.add(cls)}}
+function unmark(cls){svg.querySelectorAll(".pad."+cls).forEach(e=>e.classList.remove(cls))}
+function connLine(c,p){const q=chips[c].pins[p];return pinLabel(c,p)+" "+q.name+(c!=="PCI"?" · "+chips[c].label:"")}
+function hover(e){
+  const t=e.target, k=t.getAttribute&&t.getAttribute("data-k");
+  const part=!k&&t.closest&&t.closest("[data-part]");
+  if(!k&&!part){hideHover();return}
+  if(k&&k!==hovKey){
+    hideMarks(); hovKey=k;
+    const [c,n]=k.split(":"), pin=chips[c].pins[n], net=pin.net, N=nets[net];
+    if(!BIGNET(net))mark(others(net,k),"hov");
+    PADEL[k].classList.add("hov0");
+    drawRats(gRatH,k,"");
+    const o=others(net,k);
+    let h=`<b>${esc(cname(c))} · ${c==="PCI"?"finger ":"pin "}${esc(n)}</b><br><span class="tn">${esc(pin.name)}</span>${pin.alt?` <span style="color:#8ea59a">(${esc(pin.alt)})</span>`:""}<span class="th">net ${esc(net)} · ${esc(GLABEL[N.group]||N.group)}</span>`;
+    if(BIGNET(net))h+=`<span class="tl">${N.pins.length} pins share this net</span>`;
+    else if(!o.length)h+=`<span class="tl">no other connection (unused, strap or test point)</span>`;
+    else{h+=o.slice(0,8).map(x=>{const [cc,pp]=x.split(":");return `<span class="tl">→ ${esc(connLine(cc,pp))}</span>`}).join("");
+      if(o.length>8)h+=`<span class="tl">+ ${o.length-8} more</span>`}
+    tip.innerHTML=h;
+  }else if(part){
+    const r=part.getAttribute("data-part"); const p=DATA.parts.find(x=>x.ref===r);
+    if(hovKey!=="part:"+r){hideMarks();hovKey="part:"+r;
+      tip.innerHTML=`<b>${esc(r)}</b><span class="tl">${esc(p.note||"Board landmark, not in the netlist.")}</span>`}
+  }
+  placeTip(e);
+}
+function placeTip(e){
+  const r=box.getBoundingClientRect(); tip.hidden=false;
+  let x=e.clientX-r.left+16, y=e.clientY-r.top+16;
+  if(x+tip.offsetWidth>r.width-6)x=e.clientX-r.left-tip.offsetWidth-12;
+  if(y+tip.offsetHeight>r.height-6)y=Math.max(6,e.clientY-r.top-tip.offsetHeight-12);
+  tip.style.left=Math.max(6,x)+"px"; tip.style.top=y+"px";
+}
+function hideMarks(){unmark("hov");unmark("hov0");gRatH.textContent="";hovKey=null}
+function hideHover(){hideMarks();tip.hidden=true}
+
+/* =============================== selection / inspector =============================== */
+const insp=document.getElementById("insp");
+let sel=null, showLines=true;        // sel = {type:"pin",k} | {type:"net",net}
+function clearSel(){unmark("sel");unmark("on");gRatS.textContent="";svg.querySelectorAll(".cbody.hot").forEach(b=>b.classList.remove("hot"))}
+function setHash(h){try{history.replaceState(null,"",h?"#"+h:location.pathname+location.search)}catch(e){}}
+function selectPin(k,zoom){
+  const [c,n]=k.split(":"); if(!chips[c]||!chips[c].pins[n])return;
+  clearSel(); sel={type:"pin",k};
+  const net=netOf(c,n);
+  if(!BIGNET(net))mark(others(net,k),"on");
+  PADEL[k].classList.add("sel"); drawRats(gRatS,k," s");
+  if(zoom)focusOn(BIGNET(net)?[k]:[k,...others(net,k)]);
+  renderPin(k); setHash("pin="+k);
+}
+function selectNet(net,zoom){
+  if(!nets[net])return; clearSel(); sel={type:"net",net};
+  const keys=nets[net].pins.map(([c,p])=>c+":"+p); mark(keys,"on");
+  if(zoom&&!BIGNET(net))focusOn(keys); else if(zoom)fit();
+  renderNet(net); setHash("net="+encodeURIComponent(net));
+}
+function clearAll(){clearSel();sel=null;setGroup(null);renderStart();setHash("")}
+function srcText(s){return s?s.split(/,\s*/).map(x=>DATA.sources[x]?`<abbr title="${esc(DATA.sources[x])}">${esc(x)}</abbr>`:esc(x)).join(", "):""}
+function tagFor(g){return `<span class="tag" style="background:var(--g-${g})">${esc(GLABEL[g]||g)}</span>`}
+function connList(net,me){
+  const N=nets[net];
+  if(BIGNET(net))return `<p class="small">${N.pins.length} pins share this net: every supply pin of every chip and the PCI fingers. All are highlighted; lines are hidden.</p>`;
+  const list=N.pins.map(([c,p])=>c+":"+p).filter(x=>x!==me);
+  if(!list.length)return `<p class="small">No other connection on this card (unused pin, strap or test point).</p>`;
+  return list.map(x=>{const [c,p]=x.split(":");const q=chips[c].pins[p];const best=N.best&&N.best[0]===c&&N.best[1]===p;
+    return `<button class="conn" data-go="${esc(x)}"><span class="cc">${esc(pinLabel(c,p))}</span><span class="cn">${esc(q.name)} · ${esc(chips[c].label)}</span>${best?'<span class="best">EASY PROBE</span>':""}</button>`}).join("");
+}
+function wire(){
+  insp.querySelectorAll("[data-go]").forEach(b=>{
+    b.onclick=()=>selectPin(b.dataset.go,true);
+    b.onmouseenter=()=>{const e=PADEL[b.dataset.go];if(e)e.classList.add("hov0")};
+    b.onmouseleave=()=>unmark("hov0")});
+  insp.querySelectorAll("[data-net]").forEach(b=>b.onclick=()=>selectNet(b.dataset.net,true));
+  insp.querySelectorAll("[data-pinnet]").forEach(b=>b.onclick=()=>selectNet(b.dataset.pinnet,true));
+}
+function renderPin(k){
+  const [c,n]=k.split(":"), ch=chips[c], p=ch.pins[n], net=p.net, N=nets[net];
+  const body=svg.querySelector(`[data-body="${c}"]`); if(body)body.classList.add("hot");
+  const note=store("vbnote:"+k)||"";
+  insp.innerHTML=`
+    <div><div class="eyebrow">${esc(ch.part)} · ${esc(ch.pkg)}${ch.side==="back"?" · back side":""}</div>
+    <div class="pinhead"><span class="pinchip">${esc(cname(c))}</span><span class="pinnum">${esc(n)}</span></div>
+    <div class="pinname">${esc(p.name)}${p.alt?` <span class="small">· also ${esc(p.alt)}</span>`:""}</div></div>
+    <dl class="kv"><dt>Net</dt><dd><button class="netbtn" data-net="${esc(net)}" title="Show the whole net">${esc(net)}</button> ${tagFor(N.group)}</dd>
+    ${N.best&&!BIGNET(net)&&!(N.best[0]===c&&N.best[1]===n)?`<dt>Probe at</dt><dd>${esc(pinLabel(N.best[0],N.best[1]))}${N.best[0]==="PCI"?" (gold finger)":/^(FB|TX)/.test(N.best[0])?" (DRAM leg, easy to reach)":""}</dd>`:""}
+    <dt>Chip</dt><dd>${esc(ch.desc)}</dd>
+    ${ch.src?`<dt>Pin names</dt><dd class="small">${srcText(ch.src)}</dd>`:""}</dl>
+    ${N.note?`<div class="callout"><span class="lbl">About this net</span>${esc(N.note)}${N.src?`<span class="small">Sources: ${srcText(N.src)}</span>`:""}</div>`:""}
+    ${N.mojo?`<div class="callout"><span class="lbl">MOJO2</span>${esc(N.mojo)}</div>`:""}
+    <div><h3 style="margin-bottom:6px">Connects to</h3><div class="conns">${connList(net,k)}</div></div>
+    <div><label class="eyebrow" for="note">Bench note for ${esc(ref(c))} ${esc(n)}</label>
+    <textarea id="note" placeholder="e.g. diode mode 0.52 V, 0.4 Ω to FBI 53, scope: clean 0–5 V">${esc(note)}</textarea>
+    <p class="small">Saved in this browser only.</p></div>`;
+  wire(); const ta=insp.querySelector("#note"); ta.oninput=()=>store("vbnote:"+k,ta.value.trim());
+}
+function renderNet(net){
+  const N=nets[net];
+  const rows=BIGNET(net)?"":`<div class="conns">${connList(net,null)}</div>`;
+  const chipsIn=[...new Set(N.pins.map(([c])=>c))].map(c=>cname(c)).join(", ");
+  insp.innerHTML=`
+    <div><div class="eyebrow">Net</div><div class="pinhead"><span class="pinchip mono" style="font-family:var(--mono);font-size:1.3rem;overflow-wrap:anywhere">${esc(net)}</span> ${tagFor(N.group)}</div></div>
+    <dl class="kv"><dt>Pins</dt><dd>${N.pins.length}</dd><dt>Parts</dt><dd>${esc(chipsIn)}</dd>
+    ${N.best&&!BIGNET(net)?`<dt>Easiest probe</dt><dd>${esc(pinLabel(N.best[0],N.best[1]))}</dd>`:""}</dl>
+    ${N.note?`<div class="callout"><span class="lbl">About this net</span>${esc(N.note)}${N.src?`<span class="small">Sources: ${srcText(N.src)}</span>`:""}</div>`:""}
+    ${N.mojo?`<div class="callout"><span class="lbl">MOJO2</span>${esc(N.mojo)}</div>`:""}
+    <div><h3 style="margin-bottom:6px">Pins on this net</h3>${rows||connList(net,null)}</div>
+    ${N.pins.length===2?`<p class="small">Point to point: should read well under 1 Ω end to end unless a series resistor sits in between (see above).</p>`:""}`;
+  wire();
+}
+function renderStart(){
+  insp.innerHTML=`<div class="start"><div class="eyebrow">Start here</div><h3 style="margin:4px 0 10px">Find where a pin goes</h3>
+  <ol><li>Hover any pad: the whole net lights up yellow, lines run to every connected pin, and the tooltip lists them.</li>
+  <li>Click a pad to keep it selected. This panel then shows the net, notes from the schematics and the easiest place to probe.</li>
+  <li>Click the net name (or a row of the netlist below) to see the whole net.</li>
+  <li>Search a pin (<span class="mono">FBI 53</span>, <span class="mono">U9 2</span>), a finger (<span class="mono">B27</span>), a signal (<span class="mono">GRX_CLK</span>, <span class="mono">AD23</span>) or a MOJO2 result (<span class="mono">lane 1 bit 7</span>).</li></ol>
+  <p class="small" style="margin-top:12px">Zoom in to read pin numbers, and further for pin names. <span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> and arrow keys work when the board has focus; <span class="kbd">Esc</span> clears.</p>
+  <p class="small" style="margin-top:8px">Pin 1 of the FBI and TMU is at the bottom-left corner (3dfx text upright). DRAM pin 1 is at the bottom end, right-hand row.${DATA.refs_confirmed?"":" A <b>?</b> after a DRAM's U-number means its lane is not confirmed yet."}</p></div>`;
+}
+
+/* =============================== search =============================== */
+const INDEX=[];
+for(const c in chips)for(const n in chips[c].pins){const p=chips[c].pins[n];
+  INDEX.push({k:c+":"+n,t:(chips[c].ref+" "+n+" "+chips[c].label+" "+n+" "+c+" "+n+" "+p.name+" "+p.alt+" "+p.net).toLowerCase(),label:pinLabel(c,n),desc:p.name+" · "+p.net})}
+function hit(c,n,desc){return {k:c+":"+n,label:pinLabel(c,n),desc:desc||chips[c].pins[n].name+" · "+chips[c].pins[n].net}}
+function netHits(net,desc){return [{net,label:"net "+net,desc:nets[net].pins.length+" pins"+(desc?" · "+desc:"")}].concat(nets[net].pins.length<=48?nets[net].pins.map(([c,p])=>hit(c,p)):[])}
+function parseQuery(q){
+  q=q.trim().toLowerCase(); if(!q)return [];
+  let m=q.match(/lane\s*([0-3])\s*bit\s*(\d{1,2})/);
+  if(m&&+m[2]<16){const i=(+m[1])*16+(+m[2]);return netHits("FB_DATA_"+i,"MOJO2 lane "+m[1]+" bit "+m[2])}
+  m=q.match(/^(?:pci_?)?ad\s*(\d{1,2})$/); if(m&&nets["PCI_AD"+(+m[1])])return netHits("PCI_AD"+(+m[1]));
+  m=q.match(/^([ab])\s*(\d{1,2})$/); if(m&&chips.PCI.pins[m[1].toUpperCase()+(+m[2])])return [hit("PCI",m[1].toUpperCase()+(+m[2]))];
+  m=q.match(/^([a-z][a-z0-9 \-\.]*?)[\s\.:#]+(?:pin\s*)?(\d{1,3})$/);
+  if(m){const want=m[1].replace(/[\s\-\.]/g,"");
+    for(const c in chips){const ids=[chips[c].ref,chips[c].label,c].map(s=>s.toLowerCase().replace(/[\s\-\.?]/g,""));
+      if(ids.includes(want)&&chips[c].pins[m[2]])return [hit(c,m[2])]}}
+  const out=[], seen=new Set();
+  const exact=Object.keys(nets).find(n=>n.toLowerCase()===q.replace(/\s+/g,"_"));
+  if(exact)for(const h of netHits(exact)){out.push(h);if(h.k)seen.add(h.k)}
+  const toks=q.split(/\s+/);
+  for(const it of INDEX){if(seen.has(it.k))continue;if(toks.every(t=>it.t.includes(t))){out.push(it);if(out.length>80)break}}
+  return out;
+}
+const qi=document.getElementById("q"), res=document.getElementById("results");
+let rlist=[], ract=-1;
+function go(x){if(x.net)selectNet(x.net,true);else selectPin(x.k,true);res.hidden=true}
+function showResults(){rlist=parseQuery(qi.value).slice(0,80);ract=-1;if(!rlist.length){res.hidden=true;return}
+  res.innerHTML=rlist.map((x,i)=>`<button data-i="${i}"><span class="k">${esc(x.label)}</span><span class="d">${esc(x.desc)}</span></button>`).join("");
+  res.hidden=false;res.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>go(rlist[+b.dataset.i]))}
+qi.addEventListener("input",showResults);qi.addEventListener("focus",showResults);
+qi.addEventListener("keydown",e=>{
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){if(!rlist.length)return;e.preventDefault();ract=(ract+(e.key==="ArrowDown"?1:-1)+rlist.length)%rlist.length;
+    res.querySelectorAll("button").forEach((b,i)=>b.classList.toggle("act",i===ract));const a=res.querySelector(".act");if(a)a.scrollIntoView({block:"nearest"})}
+  else if(e.key==="Enter"){const r=rlist.length?rlist[Math.max(0,ract)]:null;if(r)go(r)}
+  else if(e.key==="Escape")res.hidden=true});
+document.addEventListener("click",e=>{if(!e.target.closest(".search"))res.hidden=true});
+
+/* =============================== toolbar & legend =============================== */
+const bC=document.getElementById("bColors"), bN=document.getElementById("bNames"), bL=document.getElementById("bLines");
+function setToggle(b,on,cls,key){b.setAttribute("aria-pressed",on);if(cls)svg.classList.toggle(cls,on);store(key,on?"1":"0")}
+bC.onclick=()=>setToggle(bC,bC.getAttribute("aria-pressed")!=="true","colors","vb.colors");
+bN.onclick=()=>setToggle(bN,bN.getAttribute("aria-pressed")!=="true","names","vb.names");
+bL.onclick=()=>{showLines=bL.getAttribute("aria-pressed")!=="true";setToggle(bL,showLines,null,"vb.lines");if(sel&&sel.type==="pin")selectPin(sel.k,false)};
+document.getElementById("bClear").onclick=clearAll;
+const legend=document.getElementById("legend"); let groupFilter=null;
+legend.innerHTML=GROUPS.map(([g,l])=>`<button data-g="${g}" aria-pressed="false"><span class="sw" style="background:var(--g-${g})"></span>${l}</button>`).join("");
+function setGroup(g){groupFilter=g;legend.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.g===g));
+  for(const k in PADEL){const [c,n]=k.split(":");PADEL[k].classList.toggle("dim",!!g&&grpOf(netOf(c,n))!==g)}}
+legend.querySelectorAll("button").forEach(b=>b.onclick=()=>setGroup(groupFilter===b.dataset.g?null:b.dataset.g));
+
+/* =============================== netlist table =============================== */
+const ntb=document.getElementById("ntb"), nq=document.getElementById("nq");
+const netNames=Object.keys(nets).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+function renderTable(){
+  const q=nq.value.trim().toLowerCase(); const rows=[]; let cnt=0;
+  for(const nm of netNames){const n=nets[nm]; if(n.group==="nc"&&n.pins.length<2&&!q)continue;
+    const pinsTxt=BIGNET(nm)?n.pins.length+" pins":n.pins.map(([c,p])=>pinLabel(c,p)+" "+chips[c].label).join(", ");
+    if(q&&!(nm+" "+pinsTxt+" "+n.note).toLowerCase().includes(q))continue; cnt++;
+    if(rows.length<500)rows.push(`<tr><td class="mono"><button class="plink" data-net="${esc(nm)}">${esc(nm)}</button></td><td>${esc(GLABEL[n.group]||n.group)}</td><td class="mono">${BIGNET(nm)?esc(pinsTxt):n.pins.map(([c,p])=>`<button class="plink" data-go="${esc(c+":"+p)}">${esc(pinLabel(c,p))}</button>`).join(", ")}</td><td>${esc(n.note)}</td></tr>`)}
+  ntb.innerHTML=rows.join(""); document.getElementById("ncount").textContent=cnt+" nets"+(q?"":" (single unused pins hidden)")+(cnt>500?", first 500 shown":"");
+  const toBoard=()=>document.querySelector(".boardbox").scrollIntoView({behavior:"smooth",block:"center"});
+  ntb.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{selectPin(b.dataset.go,true);toBoard()});
+  ntb.querySelectorAll("[data-net]").forEach(b=>b.onclick=()=>{selectNet(b.dataset.net,true);toBoard()});
+}
+nq.addEventListener("input",renderTable);
+
+/* =============================== cross-check & sources =============================== */
+document.getElementById("xc").innerHTML=DATA.xcheck.map(x=>`<div class="xi"><span class="lv ${x.level}">${x.level==="same"?"agrees":x.level}</span><div><div class="w">${esc(x.where)}</div><div>${esc(x.text)}</div></div>${x.check?`<div class="chk">Check on the card: ${esc(x.check)}</div>`:""}</div>`).join("");
+document.getElementById("srclist").innerHTML=Object.entries(DATA.sources).map(([k,v])=>`<li><b class="mono">${esc(k)}</b> = ${esc(v)}${k==="P"?` (<a href="https://www.vogons.org/viewtopic.php?t=97332" target="_blank" rel="noopener">thread</a>)`:""}.</li>`).join("");
+
+/* =============================== boot =============================== */
+setToggle(bC,store("vb.colors")!=="0","colors","vb.colors");
+setToggle(bN,store("vb.names")!=="0","names","vb.names");
+showLines=store("vb.lines")!=="0"; setToggle(bL,showLines,null,"vb.lines");
+renderTable();
+const npins=Object.values(chips).reduce((a,c)=>a+Object.keys(c.pins).length,0);
+document.getElementById("stats").textContent=`${Object.keys(chips).length} parts · ${npins} pins · ${Object.values(nets).filter(n=>n.pins.length>1).length} connected nets`;
+fit(); booted=true; lastSize=size();
+const h=decodeURIComponent((location.hash||"").slice(1));
+if(h.startsWith("pin=")&&PADEL[h.slice(4)])selectPin(h.slice(4),true);
+else if(h.startsWith("net=")&&nets[h.slice(4)])selectNet(h.slice(4),true);
+else renderStart();
+})();
+</script>
+</body>
+</html>

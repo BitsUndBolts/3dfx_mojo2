@@ -1,0 +1,13 @@
+# Line endings are fixed here for every file, so Git's core.autocrlf setting
+# does not matter: LF everywhere, also in the working folder on Windows ...
+* text=auto eol=lf
+
+# ... except text files for DOS and Windows, which get CRLF when checked out
+*.[tT][xX][tT] text eol=crlf
+*.[lL][oO][gG] text eol=crlf
+*.[bB][aA][tT] text eol=crlf
+
+# Never converted
+*.[eE][xX][eE] binary
+*.[oO][vV][lL] binary
+*.png binary

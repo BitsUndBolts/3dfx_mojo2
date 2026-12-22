@@ -1,0 +1,271 @@
+MOJO2 backlog
+=============
+
+B1  Ranked verdict with probabilities   [first version in 1.3; per-part
+    HEALTH ESTIMATE with evidence factors in 2.2, src/health.c]
+    At the end of a run: the top 3 most likely faults with a percentage,
+    e.g. "FB DRAM front/odd D7 joint 80%  |  FB DRAM chip itself 15%  |
+    FBI pin 5%". Also state explicitly what is most likely OK (FBI core,
+    TMU, texture RAM, PCI lines), the way the manual log analysis did.
+    Idea: score each candidate part from the evidence the tests already
+    collect (error map per buffer/parity, bridge "bit X copies bit Y",
+    PCI register test, TMU constants, clock sweep, temperature drift).
+
+B2  Result fingerprint + community database
+    (2.2: once repaired cards report what was really broken, tune the
+    factors in src/health.c with that data)
+    Compact fingerprint of a run (failing tests, bits, lanes, buffers,
+    bridges, temperature behaviour) printed at the end of MOJO2.LOG.
+    A web tool where people submit their log, see other cards with the
+    same fingerprint, and what fixed them (once owners report back).
+
+B3  Long / thermal memory test
+    Run the memory tests for a long time while the chips heat up, log
+    errors over time (minute by minute), so heat-dependent faults show up
+    and can be told apart from a dead chip (fails cold too) vs a cracked
+    joint (fails only warm, changes with pressure).
+    Note: the live monitor in 1.2 (menu S -> 9) is a first step.
+
+Open from the Monster 3D repair (Oct 2026)
+    Card: FB bit 7 of lanes 1 AND 3 fails only when the two lanes hold
+    different values (all 3 runs) -> I/O7 lines of the lane-1 and lane-3
+    chips interfere. The owner measured chip 2 pin 10 (I/O7) intermittent,
+    pressure sensitive; chips 2 and 4 behave oddly. Lane->chip mapping
+    still to confirm with S -> 4 (assumed lane n = chip n+1).
+    Update 22 Oct: 1.6 runs found NO lane-1/lane-3 dependence; 1s on bit 7
+    of both lanes read 0 about 45% of the time, 0s rarely. FBI-drawn fills
+    with bit 7 set read back clean. Lanes 1+3 bit 7 = PCI AD23 (finger
+    B27, next to GND B28): suspect the CPU write path. 1.8 tests this
+    directly (1 PCI write wait state). Graphics clock readback 16.0 MHz OK.
+    1.8 result: wait state no help, CPU FFFF clean, FBI-drawn clean, so
+    not a slow line. Bit 7 follows bit 3 of the same pixel on lanes 1+3
+    = PCI AD23 follows AD19 on CPU writes (fingers B27 / B30) - the very
+    first run's guess. Register writes with AD23 != AD19 arrive fine.
+    1.9 adds 'one write at a time' to tell back-to-back coupling from a
+    DC leak.
+    1.9 result (other PCI slot, 2 runs): same fault in the new slot (board
+    ruled out); no partner bit this time; one-at-a-time writes fail at the
+    same rate (12.3% vs 12.5%) -> not speed/crosstalk. Dither table (drawn
+    by the FBI, lanes differ) fails too. 2.0 adds FBI-drawn ramps (lanes
+    differ, no CPU data): ramps fail -> FBI->DRAM DQ write side; ramps
+    clean -> CPU write path.
+    2.0 result (3 runs, slot dev 11): ramps only 3-10 errors of 4096
+    (~60x rarer than CPU data); CPU data: bit 7 of the odd pixel copies
+    bit 3 (AD23 <- AD19) ~50% when they differ, in all 3 runs. 2.0's
+    verdict over-weighted the few ramp errors; 2.1 compares rates.
+    Owner: worse when warm (3dfx sizing 0 MB), flexing gives 1 MB / 0 MB,
+    cooling restores 2 MB -> mechanical/thermal: cracked joint or via.
+
+B4  Verdict must handle intermittent faults
+    Run 2 showed errors in the front buffer only (looked like one DRAM),
+    run 3 shows both buffers equally. A single run is not enough: the
+    "one chip" rule should require the same pattern over several sweeps
+    (live monitor data) before blaming a chip. Log per-sweep results so
+    drifting faults (stuck-1 vs follows-neighbour, one vs both buffers)
+    are recognised as a marginal connection / leak.
+    Also seen: 3 runs with the same error numbers got 3 different rankings
+    because the lane-interaction rule sat on a threshold. 1.8 widened the
+    thresholds; better: decide over several sweeps, show confidence.
+
+B5  "Healthy twin" comparison helper   [partly in 1.3 verdict text]
+    When one lane/bit fails and its twin (same bit, other lane) is good,
+    tell the user to compare resistance/diode readings of the two nets.
+
+B6  4 MB frame buffer / 4 MB texture cards (6 MB and 8 MB Voodoo1)
+    [DONE in 2.7/2.8: DRAM banking on 4 MB boards, section 4d tests every
+    cell of 1/2/4 MB (3 buffers over the whole memory), texture probe above
+    2 MB when 3dfx sizing says 2 MB, SST_ variables listed in section 2]
+    Frame buffer test covers 1.83 MB (800x600 front+back). On 4 MB boards
+    also test the upper 2 MB (Z/aux buffer, larger layout). Texture test
+    follows the 3dfx size (up to 4 MB) but only if 3dfx sizing works;
+    add a manual 4 MB option. 1.8 already shows the 3dfx 4 MB sizing check.
+
+2.2 notes (22 Oct 2026)
+    Monster 3D: 3b passes with AD23 != AD19; fingers B27/B30 measure like
+    B29/B32; two DRAMs + texture RAM would have to fail the same bit pair
+    -> looked like inside the FBI, BUT 4b on the real card: the error stays
+    on memory bit 7 of lanes 1+3 in every format and FBI-drawn data fails
+    too -> DRAM side (FB_DATA_23/55, DRAM FB-B/FB-D pin 10, FBI pins 53/90).
+    Section 4's stripes/ramps could not see it. After the
+    2.2 tests, menu V looked almost clean (only faint green-bit stripes),
+    not reproducible every time: menu V now reads every pattern back and
+    logs it, so good/bad sessions can be compared.
+    miroHiScore 3D (6 MB): clock sweep failed at 40 + 45 MHz, passed 50,
+    failed 55. 2.2 sweeps FT/TF delays at every clock and retries with the
+    best ones, and uses 3dfx's delays for the card's chip revision (only
+    FBI rev 2 + TMU rev 1 get the per-clock table). First 2.2 logs: a GOOD
+    Monster 3D also "failed" at 41/42/44/47 MHz (same clocks as the bad
+    one, every texel wrong, first config read failing) -> settling after
+    the clock change; now settle + throw-away read + repeat before counting.
+    Then (2.2 second build) the good card still failed 41/42/44 (and 47 in
+    another run): config fine, every texel wrong with 3dfx's delay, retry
+    with a middle delay fine. The window was measured with the config
+    readback only; texture data needs more margin. 2.3 measures windows with
+    texels too, shows the margin, and only 50 MHz decides PASS/FAIL.
+    Waiting for the miro's log with 2.3.
+    22 Oct afternoon: all 4 FB DRAMs replaced -> same fault (lanes 1+3 bit 7,
+    now 0s read as 1 next to a 1 instead of 1s lost next to a 0). Traces
+    FBI 53 -> chip "FB A" pin 10 and FBI 90 -> "FB C" pin 10 measure 0 ohm
+    (owner's chip naming; MOJO2's FB-B/FB-D are netlist guesses). Next:
+    leak check pin 53<->49 and 90<->86, reflow FBI pins, then FBI swap.
+    2.4 adds REPLACED= in MOJO2.CFG for this.
+    Good card with 2.3 (texel-checked windows): 41/42/44/47 MHz have (almost)
+    no working delay, scattered single values, while 40/43/45/46/48 have wide
+    windows. Same clocks fail on the bad card. PLL values (M/N/P from 3dfx's
+    formula) look unremarkable -> cause unknown; 2.4 leaves those clocks out.
+    Idea: measure the real clock (fill rate vs. timer) to see if those PLL
+    settings give a different / unstable frequency.
+
+B7  Menu V: compare the dithered Gouraud triangle with an expected image
+    (needs the exact dither matrix) so pattern 7 can be checked too.
+B8  4 MB frame buffer (6/8 MB boards): section 4b and the gate analysis
+    only use the first 2 MB like section 4.
+
+miroHiScore 3D, 2.3 log (samples/miro): all tests pass, but textures fail
+    at every FT/TF delay from 38 to 49 MHz and at 55 MHz (config readback
+    fine), while 16-36 and 50/52 MHz have wide windows. Not a delay-table
+    edge: the card's texture path does not work in that clock band. 2.4
+    reports these clocks separately ("no delay gets textures through").
+    Together with the Monster 3D's 41/42/44/47 band this hints at something
+    clock-dependent in the TMU / texture DRAM timing (trexInit0?) rather
+    than FT/TF. Idea: also sweep the TMU memory timing bits per clock.
+
+2.5 notes (25 Oct 2026)
+    Gap found in the 4b reasoning: every check reads back with plain 32-bit
+    LFB reads in 565, so lanes 1+3 bit 7 ALWAYS return on AD23 and bit 3 on
+    AD19. 4b varied only the way in; "stays on the memory bit" also means
+    "stays on read line AD23", and lanes 1+3 only share a line on the READ.
+    /SIM:rdpath:23:19 (read path fault inside the FBI) reproduces the real
+    card's 4b table almost exactly (565 25.0%, 555 24.8%, 888/FIFO 12.4%,
+    bands ~1000/8192). New section 4c (menu O):
+      - one frame written once, read 4x (forward/backward): changes between
+        reads = made on the read
+      - read again with lfbMode bits 15/16 (word swap / byte swizzle; the
+        mapping is detected from the data): follows the AD line = read path,
+        stays on the memory bit = memory side. DOSBox-X implements both bits.
+      - value map: every 16-bit value once in each failing lane (other lanes
+        0, read twice; other lanes random; written again): stuck / random per
+        read / random per write / deterministic, partner bit, how many other
+        bits have a say, worse with many 1s or many 0s.
+    Hint from the old logs: section 4's ramps (each column = 16 identical
+    rows, compared with its majority) had 0-10 errors while 4b's exact bands
+    had ~1000: the FBI-drawn values are wrong the SAME way in every row, so
+    the real fault is probably data-dependent (deterministic), not a coin
+    flip per access. The value map will show it.
+    Menu C: tick the replaced parts (FB DRAM, TEX DRAM, FBI, TMU, RAMDAC),
+    0 resets; saved to MOJO2.CFG at once.
+    Sim fix: the fault simulation used rand() & 1; Watcom's rand() low bit
+    repeats inverted after 65536 calls, which made two 32768-flip passes
+    exact opposites. Now an xorshift (sim_rand).
+    Open: the owner currently has the FB DRAMs removed. Pad measurements
+    (I/O7<->I/O3, diode to GND/VCC vs healthy lanes) and S -> 0 on the empty
+    pads, then DRAMs back and 4c.
+
+B9  Z-buffer compare as a read check without the LFB: fill the depth buffer,
+    draw with a constant Z and depth EQUAL, count fbiZfuncFail. The FBI reads
+    memory internally, no LFB read path involved. Would separate "DQ input"
+    from "LFB read path" even on a FBI where the read swap bits do not work.
+
+Monster 3D, 25 Oct 2026 evening (2.5 on the real card)
+    Owner measured the empty DRAM pads: the lane chip that also carries the
+    RAMDAC register port (D0-D7 + RS0-2 = that chip's I/O3-I/O13, as in the
+    netlist) reads lower resistance on those pins - expected, the RAMDAC
+    hangs on them; no leak. RAMDAC ruled out: it is wired to ONE DRAM, two
+    lanes fail identically; DAC bus test, graphics clock and menu V fine.
+    Original DRAMs resoldered (no bridges) -> 4c, two runs
+    (samples/monster3d/22_v2.5_orig_drams.LOG):
+      - read swap: error STAYS on memory bit 7 of lanes 1+3 in all three
+        modes -> FBI LFB read path / PCI side cleared.
+      - re-reads: 93% of the wrong cells wrong in all 4 reads -> not random.
+      - value map: only 1s lost (~50% of values with bit 7 = 1, 0s ~0-2%),
+        deterministic (re-read / rewrite 100% on lane 1, ~80-88% lane 3),
+        decided by pixel bits 4 / 9 / 12 with the SAME weights on both lanes
+        (48/33/31% vs 48/34/32%). Two DRAMs, two FBI pins on different sides
+        (53, 90), different board geometry -> identical LOGICAL fingerprint
+        = inside the FBI (memory write or memory read stage).
+      - earlier runs drifted (partner bit 3, 0s read as 1 with the new
+        DRAMs): marginal, heat / flex sensitive.
+    Owner then reflowed all 240 FBI pins (legs lifted, fresh solder):
+    identical result. Decision: FBI swap (donor, FBI rev 2) - 26 Oct.
+    MOJO2 2.5 still ranks "FB bus 28% SUSPECT, FBI 57%": the rules count
+    each lane's memory-side evidence and give no credit for an identical
+    fingerprint on two lanes.
+
+B10 Twin-lane rule   [DONE in 2.6; factor raised 3 -> 6 in 2.8 after the
+    FBI swap fixed the Monster 3D; REWORKED= and COLD= in MOJO2.CFG too]
+    when the value map (rv_*) finds the same failing bit on two lanes with
+    the same top deciding bits (same bits, influence within ~5%), add
+    strong FBI evidence (ev(P_FBI, ~6, "identical fingerprint on two
+    lanes")) and lower P_FBBUS / P_FBDRAM (~0.3); in ranked() put the FBI
+    first for that case and say why in DIAGNOSIS. Also consider: the owner
+    already reflowed the FBI pins - MOJO2.CFG could hold REFLOWED=fbi,
+    fbdram so joints rank lower (menu C next to REPLACED).
+    Also: print WHICH value of the deciding bit makes it fail (e.g. "fails
+    when bit 4 = 0"), the value map only gives the influence now.
+
+2.6 (26 Oct 2026)
+    - Section 3: the DAC bus is walked through two registers (address +
+      pixel read mask) plus the ICS PLL defaults; a 3dfx DAC re-detect is
+      tried when the address register misbehaves. Only bits wrong in both
+      registers count as a line fault. (The Monster 3D once read fe from the
+      address register for every pattern, PLL defaults fine, next run clean.)
+    - Section 4 no longer says "the main fault is in how CPU data arrives"
+      when its ramps are nearly clean; 4b's exact check decides, and 4b says
+      so when it overrules section 4.
+    - Health + ranking: twin-lane rule (B10), REWORKED= / COLD= in
+      MOJO2.CFG (menu C keys 6-9 and F), FBI power/decoupling and DQ traces
+      added to the candidates once the DRAMs are new.
+    - Section 7: with a faulty frame buffer every texture block is drawn at
+      x=0 and x=1 and judged only on good frame buffer bits ("Texture cells
+      via good FB bits" in the summary), so texture memory is verified in
+      full instead of "not proven faulty".
+    Open: print WHICH value of the deciding bit makes a bit fail (B10).
+
+2.7 / 2.8 (26 Oct 2026, 8 MB card with a clip-on memory mod)
+    - 2.6 tested a 4 MB frame buffer with DRAM banking OFF: ~45% of the
+      cells came back with 0s read as 1 (FFFF clean, same cells every
+      read). With banking on (2.7) the same card is clean. 4b had blamed
+      the FBI's PCI FIFO (FBI 9%): with every bit failing, every AD line
+      "follows" its errors. New class WPC_WHOLEBUS (48+ of 64 bits fail).
+    - "Texture cells via good FB bits" passed with nothing verifiable:
+      now "not tested".
+    - mojo and MOJO2 reported 2 MB texture memory: SET SST_TMUMEM_SIZE=2 in
+      AUTOEXEC.BAT. Section 2 now lists SST_ variables.
+    - 2.8: section 4d (whole frame buffer, B6), menu F.
+    - Menu V on the 8 MB card: stripes at fixed columns in every pattern,
+      read-back OK; first blamed on the clip-on boards.
+2.9 (26 Oct 2026)
+    - The repaired 2 MB Monster 3D showed the same stripes: sst1InitVideo
+      picks clock + FT/TF delays from tmuConfig / tmuRevision, which were
+      0xdead until section 6 ran (MOJO2 skips 3dfx TMU detection): 62 MHz
+      and rev-0 delays (texture writes stall, 1 s timeouts). It also sets
+      the clock only once per session (initGrxClkDone): later starts ran at
+      16 MHz. Fix: menu V reads the TMU config first, SST_GRXCLK=50 (G: 16),
+      initGrxClkDone cleared before every start, clock + delays logged.
+      8 MB card clean with 2.9 too: the clip-on boards were never the cause.
+2.9b
+    - G key (16 MHz) removed again: at 16 MHz the stripes look like a fault.
+    - Main menu: section numbers next to every test, sizes in the labels,
+      TEX memory size in the header line: 3dfx texture sizing now also
+      runs at the end of section 2 (like mojo), section 7 repeats it.
+    - 4 MB frame buffer: hw_reinit() (end of section 2, after menu V and
+      the sweeps) left 3dfx's unbanked 640x480 layout, so tests 5-8 run on
+      their own from the menu read texels back through a garbled frame
+      buffer (all bits, mostly 0 read as 1). Run all was fine because
+      section 4 sets the banked layout first. hw_reinit now restores it.
+    - Monster 3D: the FBI swap fixed it (samples/monster3d/24_...); twin-lane
+      factor raised to 6.
+    Open: second TMU (cards with 2 TMUs) and SLI are not tested; the
+    texture test covers TMU 0 only. B10 rest: print which value of the
+    deciding bit makes a bit fail.
+
+2.11 (22 Dec 2026, first version in the public repository)
+    - DOS/32A instead of DOS/4GW, linked into MOJO2.EXE: one file, no
+      DOS4GW.EXE needed. 3dfx's licence notice at start-up (3 s or a key).
+    - Tests and rules unchanged from 2.10.
+    - Section 2 no longer warns about SST_NODEVICEINFO, SST_INITDEBUG and
+      SST_INITDEBUG_FILE: MOJO2 sets these three itself.
+    - The menu's title line fits into 80 columns.
+    Open: trace the memory chips on a real card (3dfx reference board
+    600-0012-04) and use the real wiring in MOJO2, NETLIST.TXT and the board
+    view, so a finding can say "U1, I/O12 and I/O13 shorted".
