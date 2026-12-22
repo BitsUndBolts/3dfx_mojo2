@@ -14,8 +14,7 @@ SW_DESC = ("10-bit bus switch. VGA_PASS picks the picture: pass-through from the
 SW_WHERE = "On this card it is U5, on the front next to the diodes D1–D5."
 INV_DESC = ("Inverter. Gate 1 makes BEB# from VGA_PASS (forum pinout). Other gates: unused or reset "
             "buffering (not traced on this card).")
-VGA_NOTE = (" Which connector is in and which is out was concluded from the parts around them (the diodes "
-            "D1–D5 connect to J3), not measured.")
+VGA_NOTE = " Checked on the card in use: J3 goes to the monitor, J5 comes from the 2D card."
 VOUT_NOTE = "on this card the diodes D1–D5 and a row of ferrite beads (back side) sit next to the connector."
 CAS_NOTE = "100 Ω array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced)."
 RAS_NOTE = "47 Ω in the 50SB; not traced on this card."
