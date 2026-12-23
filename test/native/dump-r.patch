@@ -1,0 +1,20 @@
+--- a/src/mojo2.c	2026-12-23 03:16:35.847848987 +0400
++++ b/src/mojo2.c	2026-12-23 03:16:35.848080577 +0400
+@@ -1360,6 +1360,17 @@
+     t_pci_after();
+     verdict();
+     result_page((long)((clock() - t0) / CLOCKS_PER_SEC));
++    {   /* TEST ONLY (test/native/dump-r.patch): the results for replay.c */
++        FILE *f = fopen("M2R.BIN", "wb");
++        if (f) {
++            long sz = (long)sizeof(R);
++            fwrite(&sz, 4, 1, f); fwrite(&R, sizeof(R), 1, f);
++            fwrite(&pci_bus, 4, 1, f); fwrite(&pci_dev, 4, 1, f);
++            fwrite(&sst1HangCount, 4, 1, f); fwrite(&g_timeouts, 4, 1, f);
++            fwrite(&g_fb_banked, 4, 1, f); fwrite(&opt, sizeof(opt), 1, f);
++            fclose(f);
++        }
++    }
+ }
+ 
+ /* ===================================================================== */

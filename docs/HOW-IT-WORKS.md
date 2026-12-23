@@ -220,6 +220,20 @@ Menu V runs at 50 MHz, the clock games use. The bottom line of the screen shows 
   `SST_FBIMEM_SIZE` replace 3dfx's memory detection completely, for
   MOJO2 and for every Glide game. A forgotten `SET SST_TMUMEM_SIZE=2` in
   AUTOEXEC.BAT made an 8 MB card report 2 MB of texture memory.
+- 3dfx's code can also read these settings, and its own RAMDAC rules, from a
+  file called `voodoo.ini`. MOJO2 ignores that file: a forgotten one can make a
+  good card look broken. Use `SET` instead. DOS Glide games may still read it, so
+  look for one when MOJO2 finds nothing and games don't work.
+
+## When the card hangs
+
+A good card is through all tests in 15 to 30 seconds. If the FBI or the TMU stops
+answering, MOJO2 resets it. If it is still busy after three resets, or hangs so often
+that the waiting adds up to 15 seconds, MOJO2 ends the run and names the test:
+`STOPPED in section 7 (texture memory): the card hung`. It does not go on writing to
+such a chip, because that can freeze the whole PC. The tests before the hang keep their
+results, the others show `[ -- ]`. In the two delay sweeps (sections 9 and 10) short
+hangs are normal and only counted.
 
 ## Useful 3dfx environment variables
 
@@ -248,7 +262,9 @@ side: on the lanes in the mask, one bit follows another for all data, also
 FBI-drawn), `dqdet:<lanemask>:<bit>:<bit>` (the same, but decided by the data:
 the bit follows its partner when at least 7 other bits are 1), `rdpath:<ad>:<ad>`
 (inside the FBI on the way **out**: on every LFB read one AD line follows
-another; memory and register reads stay correct).
+another; memory and register reads stay correct), `hang:<section>` (4 to 10, also 4b,
+4c, 4d: the FBI stays busy from the middle of that section on). A name or number MOJO2
+does not know ends with a message, nothing is tested.
 
 Example logs are in [`samples/`](../samples). Real logs from the Monster 3D repair are in
 [`samples/monster3d/`](../samples/monster3d).

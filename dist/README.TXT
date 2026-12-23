@@ -1,4 +1,4 @@
-MOJO2 2.14 - find the fault on a 3dfx Voodoo1
+MOJO2 2.15 - find the fault on a 3dfx Voodoo1
 =============================================
 
 MOJO2 tests every part of a 3dfx Voodoo Graphics card (Voodoo1) and tells
@@ -10,11 +10,16 @@ Getting started
 ---------------
 1. Boot plain DOS. HIMEM.SYS is fine, EMM386 and Windows are not.
 2. Start MOJO2.
-3. Choose "Run all tests" (A). It takes about a minute.
+3. Choose "Run all tests" (A). A good card takes 15 to 30 seconds, a faulty
+   one can take longer.
 
 At the end you get a one-page result with the most likely cause. All the
 details are saved in MOJO2.LOG, in the folder you started MOJO2 from. The
-long memory tests can be stopped with ESC.
+long memory tests can be stopped with ESC; a test you stop counts as not
+run ([ -- ]).
+
+If the card hangs, MOJO2 stops after a few seconds and tells you in which
+test. Switch the PC off and on before you try again.
 
 
 Reading the result
@@ -118,7 +123,8 @@ If the memory size looks wrong
 ------------------------------
 Check AUTOEXEC.BAT for lines like SET SST_TMUMEM_SIZE=2 or
 SET SST_FBIMEM_SIZE=2. They override the detection, for MOJO2 and for
-every game. MOJO2 lists them in section 2 of the log.
+every game. MOJO2 lists them in section 2 of the log. (A VOODOO.INI file is
+ignored by MOJO2, but some games read it.)
 
 
 Licence

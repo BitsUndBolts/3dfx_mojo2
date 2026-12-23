@@ -146,9 +146,20 @@ static void lane_classify(FxU16 *m, const char *chipname, int is_tex)
    (ran = 0), so SUMMARY, HEALTH and RESULT do not count it as a failure. */
 static int skipped(void)
 {
+    if (g_dead) { warnl("skipped (the card stopped answering)\n"); return 1; }
     if (R.init.pass) return 0;
     warnl(pci_bus < 0 ? "skipped (no Voodoo on the PCI bus)\n" : "skipped (init failed)\n");
     return 1;
+}
+
+/* A test stopped with ESC before it found an error proves nothing: neither
+   PASS (sections 4 and 7 up to 2.14) nor FAIL (section 4d: "0 of 0 cells
+   wrong", frame buffer memory 69%). It counts as not run. Errors found
+   before the ESC are real, those tests stay FAIL. */
+static void not_run(TR *t)
+{
+    t->ran = t->pass = 0;
+    infol("stopped before the end, no error up to there: counts as NOT RUN\n");
 }
 
 /* ===================================================================== */
@@ -204,7 +215,13 @@ void t_pci(void)
     R.pci_status_before = st;
     R.pci.pass = 1;
     if (bar & 1) { res(0, "BAR0 is an I/O BAR - config space reads look corrupted\n"); R.pci.pass = 0; }
-    if ((bar & 0xFFFFFFF0UL) == 0) { res(0, "BAR0 not assigned by the BIOS\n"); R.pci.pass = 0; }
+    R.pci_nobar = 0;
+    if ((bar & 0xFFFFFFF0UL) == 0) {
+        res(0, "BAR0 not assigned by the BIOS: the Voodoo has no memory address\n");
+        out("         Usually the PC, not the card: with \"PnP OS installed\" set to Yes some\n"
+            "         BIOSes leave this to Windows. DIAGNOSIS says what to try.\n");
+        R.pci.pass = 0; R.pci_nobar = 1;
+    }
     if (st & 0xF900) {
         warnl("PCI status error bits already set at start:%s%s%s%s%s\n",
               (st & 0x8000) ? " PARITY-ERROR" : "", (st & 0x4000) ? " SERR" : "",
@@ -471,6 +488,7 @@ void t_init_info(void)
     }
     res(1, "board initialised (graphics clock 16 MHz, as during detection)\n");
     R.init.pass = 1;
+    g_guard = 1;                        /* from here on a hang leaves for main() */
     gclk_report();
     /* 3dfx's own frame buffer sizing (same as mojo's 'FBI Memory').
        mojo runs it up to 5 times (retry loop in sst1InitFillDeviceInfo)
@@ -495,7 +513,8 @@ void t_init_info(void)
             warnl("sizing result changes between tries: intermittent fault\n");
         if (R.fb_mb_3dfx == 0) R.fb_mb_3dfx = cnt[4] ? 4 : cnt[2] ? 2 : cnt[1] ? 1 : 0;
         g_saw4 = cnt[4] > 0;
-        g_sizing_mixed = cnt[R.fb_mb_3dfx] < 5;
+        /* SST_FBIMEM_SIZE can force any number: only 0-4 have a counter */
+        g_sizing_mixed = R.fb_mb_3dfx >= 0 && R.fb_mb_3dfx <= 4 && cnt[R.fb_mb_3dfx] < 5;
         R.fb_sizing_mixed = g_sizing_mixed || R.fb_mb_3dfx == 0;
     }
     sizing_detail(g_saw4);
@@ -524,6 +543,7 @@ void t_init_info(void)
         else
             out("  3dfx texture memory sizing: no answer (section 6 / 7 will tell why)\n");
     }
+    g_guard = 0;
 }
 
 /* ===================================================================== */
@@ -624,7 +644,7 @@ void t_dacbus(void)
                        (v7 & 0xFF) == SST_DACREG_ICS_PLLADDR_VCLK7_DEFAULT;
         out("  ICS5342 PLL registers: GCLK1 %02lx  VCLK1 %02lx  VCLK7 %02lx  (%s)\n",
             (unsigned long)g1, (unsigned long)v1, (unsigned long)v7,
-            R.dac_pll_ok ? "power-on defaults: reads work" : "NOT the defaults 79/55/71");
+            R.dac_pll_ok ? "defaults: reads work" : "NOT 79/55/71");
     }
     dac_close();
     bits8(a, wma.s0); bits8(b, wma.s1);
@@ -1069,7 +1089,7 @@ void t_fbfull(void)
     R.fm_nreg = (total + 127) / 128;            /* 512 KB regions */
     if (R.fm_nreg > 8) R.fm_nreg = 8;
     R.fm_cov = 3.0 * pages / total;
-    out("  3dfx sizing: %d MB. Three buffers of %d KB (832 x %d pixels) = %d of %d KB\n"
+    out("  3dfx sizing: %d MB. 3 buffers of %d KB (832 x %d) = %d of %d KB\n"
         "  (%.1f%%), written completely before anything is read back.%s\n",
         mb, pages * 4, rows, 3 * pages * 4, total * 4, R.fm_cov * 100,
         g_fb_banked ? "\n  DRAM banking on: both banks are interleaved through all three buffers." : "");
@@ -1140,6 +1160,7 @@ void t_fbfull(void)
     layout_800();
     r_reset_state();
     R.fbfull.pass = R.fm_err == 0 && pass < 9;
+    if (pass >= 9 && !R.fm_err) { not_run(&R.fbfull); return; }
     if (R.fbfull.pass) {
         res(1, "all %d MB: every cell holds a unique value (%.1f%% of the memory)\n", mb, R.fm_cov * 100);
         return;
@@ -1680,6 +1701,12 @@ static void pt_test(void)
     out("    (ramps: each column vs. its band - finds errors that come and go;\n"
         "     %lu words had lane 1 bit 7 != lane 3 bit 7)\n", nmix);
     out("    (0 write wait states = 3dfx default, 1 = SET SST_SLOWPCIWR=1)\n");
+    if (fb_alias_fault() && !(R.pt_e0 > 100 && R.pt_e1 * 5 < R.pt_e0)) {
+        out("    -> the cells alias (see above): that alone makes CPU-written random data\n"
+            "       fail, while fills, stripes and ramps (the same in every row) read\n"
+            "       back clean. This table says nothing about the write path then.\n");
+        return;
+    }
     if (R.pt_e0 > 100 && R.pt_e1 * 5 < R.pt_e0) {
         outa(A_WARN, "    -> one extra PCI clock per write makes the errors (mostly) go away:\n");
         out("       the data arrives late on the CPU->card write path. The DRAM stores\n"
@@ -1734,6 +1761,10 @@ void t_fb(void)
     memset(R.fb_alias_x, 0, sizeof(R.fb_alias_x)); memset(R.fb_alias_y, 0, sizeof(R.fb_alias_y));
     memset(R.fb_xor, 0, sizeof(R.fb_xor));
     R.fb_alias_buf = 0;
+    /* the "memory or PCI write path?" table only runs when there are errors:
+       without this a second, clean run kept the findings of the first one */
+    R.pt_ran = 0;
+    R.pt_e0 = R.pt_e1 = R.pt_eff = R.pt_erd = R.pt_eiso = R.pt_eramp = R.pt_nramp = R.pt_n = 0;
     if (g_fb_banked)
         out("  4 MB board, DRAM banking on: banking interleaves both banks, so the buffers\n"
             "  below touch both, but only 1.83 of 4 MB are tested (full coverage: B6).\n");
@@ -1835,11 +1866,13 @@ void t_fb(void)
                 if ((y & 63) == 0 && key_abort()) { warnl("aborted by ESC\n"); y = FB_H; buf = 2; pass = 9; }
             }
         }
-        out("    pass %d (%s) done, errors so far %lu\n", pass + 1, inv ? "inverted" : "normal", errs);
+        if (pass < 9)
+            out("    pass %d (%s) done, errors so far %lu\n", pass + 1, inv ? "inverted" : "normal", errs);
     }
     R.fb_err = errs;
-    R.fbaddr.pass = (errs == 0);
-    if (!errs) res(1, "every cell holds a unique value: no address or cell faults\n");
+    R.fbaddr.pass = (errs == 0 && pass < 9);
+    if (!errs && pass >= 9) not_run(&R.fbaddr);
+    else if (!errs) res(1, "every cell holds a unique value: no address or cell faults\n");
     else {
         int b, any = 0;
         res(0, "%lu pixel errors.\n", errs);
@@ -2164,6 +2197,20 @@ int fb_wholebus(void)
     return n >= 48;
 }
 
+/* Section 4 found cells that hold the value of another cell (an address or
+   select line that has no effect). Every bit then looks wrong, in every pixel
+   format and for every AD line, simply because the cell holds other data:
+   neither the per-line classification of 4b nor the whole-bus rule nor "CPU
+   data fails, FBI-drawn data is clean" (stripes are the same in every row)
+   says anything then. A simulated address fault (/SIM:fbaddr:4) was reported
+   as a marginal PCI write path plus a failing memory bus. */
+int fb_alias_fault(void)
+{
+    int b;
+    for (b = 0; b < 10; b++) if (R.fb_alias_x[b] > 16 || R.fb_alias_y[b] > 16) return 1;
+    return R.fb_alias_buf > 16;
+}
+
 static void wp_classify(void)
 {
     int a, nad = 0, npack = 0, nstored = 0, npci = 0, nunc = 0;
@@ -2219,6 +2266,7 @@ static void wp_classify(void)
     }
     R.wp_class = WPC_NONE;
     if (npci) R.wp_class = WPC_PCI;
+    else if (fb_alias_fault()) R.wp_class = WPC_ALIAS;
     else if (fb_wholebus()) R.wp_class = WPC_WHOLEBUS;
     else if (nad && nad >= npack && nad >= nstored) {
         int fifo = 0, testable = 0;
@@ -2285,12 +2333,12 @@ void t_wpath(void)
     lfb_mode_rw(0, 0);
     wp_classify();
 
-    out("    %-38s %13s  wrong bits per lane 0-3\n", "path", "wrong/tested");
+    out("    %-38s %13s  wrong bits, lane 0-3\n", "path", "wrong/tested");
     for (f = 0; f < 3; f++) wm_line(wm_name[f], R.wp_e[f], R.wp_n[f], R.wp_pos[f], NULL);
     ex[0] = 0;
-    if (misplaced || missing) sprintf(ex, "  (%lu misplaced, %lu missing)", misplaced, missing);
+    if (misplaced || missing) sprintf(ex, "\n      (%lu misplaced, %lu missing)", misplaced, missing);
     wm_line("FIFO register c1 -> 1-pixel fills", R.ff_e, R.ff_n, R.ff_lane, ex);
-    sprintf(ex, "  (pixel centre %s)", R.gb_off == 0 ? "0" : R.gb_off == 1 ? "+0.5" : "+1");
+    sprintf(ex, "  (centre %s)", R.gb_off == 0 ? "0" : R.gb_off == 1 ? "+0.5" : "+1");
     wm_line("FBI-drawn bands, lanes differ", R.gb_e, R.gb_n, R.gb_lane, ex);
 
     if (R.wp_e[0] | R.wp_e[1] | R.wp_e[2]) {
@@ -2344,12 +2392,13 @@ void t_wpath(void)
                "         not with one 32-bit pixel per write: inside the FBI (pixel-pair path)\n");
         break;
     case WPC_MEMSIDE_DRAM:
-        res(0, "the error stays on the same memory bit whatever AD line carries it, and\n"
-               "         FBI-drawn data fails on the same lanes: the DRAM data bus side\n"
+        res(0, "the error stays on the same memory bit whatever AD line carries it,\n"
+               "         and FBI-drawn data fails on the same lanes: the DRAM data bus side\n"
                "         (DRAM pins, DQ traces/vias, FBI memory pins, the DRAM itself)\n");
         if (R.pt_ran && R.pt_e0 > 100 && !pt_ramp_major())
             out("         This overrules section 4's hint at the CPU write path: the exact\n"
-                "         FBI-drawn check here fails, section 4's stripes/ramps could not see it.\n");
+                "         FBI-drawn check here fails, section 4's stripes and ramps could\n"
+                "         not see it.\n");
         break;
     case WPC_WHOLEBUS:
         res(0, "nearly every bit of every lane fails, in every format and for FBI-drawn\n"
@@ -2361,8 +2410,14 @@ void t_wpath(void)
                               : "banking, timing");
         break;
     case WPC_MEMSIDE_FBI:
-        res(0, "the error stays on the same memory bit whatever AD line carries it, but\n"
-               "         FBI-drawn data is clean: the FBI's LFB -> memory write stage\n");
+        res(0, "the error stays on the same memory bit whatever AD line carries it,\n"
+               "         but FBI-drawn data is clean: the FBI's LFB -> memory write stage\n");
+        break;
+    case WPC_ALIAS:
+        res(0, "section 4 found cells that hold the data of other cells (aliasing): an\n"
+               "         address or select line of the memory. Every bit then looks wrong in\n"
+               "         every format, so the per-AD-line table above says nothing about\n"
+               "         the write path.\n");
         break;
     default:
         if (R.gb_e && !R.gb_lanespec)
@@ -2628,6 +2683,7 @@ static void rp_restore(FxU32 i0)
 
 void t_rpath(void)
 {
+    int aborted = 0;
     FxU32 i0;
     int x, y, l, b, r, m, k, v;
     unsigned long anyc = 0, flipc = 0;
@@ -2642,6 +2698,7 @@ void t_rpath(void)
     memset(R.rp_ade0, 0, sizeof(R.rp_ade0)); memset(R.rp_me, 0, sizeof(R.rp_me));
     memset(R.rp_ade, 0, sizeof(R.rp_ade));
     R.rp_follow = R.rp_stay = R.rp_both = 0; R.rp_nv = 0; R.rp_flip = 0;
+    R.rv_n = 0;                                 /* value map: only made when a bit fails */
     R.rp_npix = (unsigned long)RP_ROWS * FB_W / 4;
     R.rp_ndw = (unsigned long)RP_ROWS * FB_W / 2;
     out("  Every other test reads back the same way (32-bit LFB reads, 565): bit b\n"
@@ -2682,7 +2739,7 @@ void t_rpath(void)
                             R.rp_e0[(x & 2) + (b >> 4)][b & 15]++;
                         }
             }
-        if (key_abort()) { r = RP_READS; break; }
+        if (key_abort()) { warnl("aborted by ESC\n"); aborted = 1; break; }
     }
     for (y = 0; y < RP_ROWS; y++)
         for (x = 0; x < FB_W; x++) {
@@ -2742,6 +2799,7 @@ void t_rpath(void)
             for (b = 0; b < 32; b++) sw += R.rp_ade[m][b];
             if (R.rp_map[m] <= 0) nsk++;
         }
+        if (aborted) { not_run(&R.rpath); rp_restore(i0); return; }
         R.rpath.pass = 1;
         if (ne + sw == 0)
             res(1, "the frame reads back exactly, 4 times%s\n",
@@ -2795,7 +2853,7 @@ void t_rpath(void)
             else if (ra >= 0.4 * ra0 && rm < 0.25 * rm0) { verd = "FOLLOWS the AD line"; R.rp_follow++; }
             else if (rm >= 0.4 * rm0 && ra >= 0.4 * ra0) { verd = "both (two faults?)"; R.rp_both++; }
             else verd = "unclear";
-            out("      %-15s bit now on AD%-2d wrong %5.1f%%   AD%-2d now lane %d bit %-2d %5.1f%%\n"
+            out("      %-14s bit now on AD%-2d %5.1f%% wrong, AD%-2d now lane %d bit %-2d %5.1f%%\n"
                 "                      -> %s\n",
                 rp_mname[m], a, rm * 100, i, (lv & 2) + (q >> 4), q & 15, ra * 100, verd);
         }
@@ -2895,7 +2953,7 @@ void t_fbi_render(void)
         r_tri_flat(300, 64, 64, 0x123456, 0);
         pin = ((IGET(sst->stats.fbiPixelsIn) & 0xFFFFFF) - i0) & 0xFFFFFF;
         pout = ((IGET(sst->stats.fbiPixelsOut) & 0xFFFFFF) - o0) & 0xFFFFFF;
-        infol("pixel counters, 64-pixel right triangle: in +%lu  out +%lu (about 2080)\n",
+        infol("pixel counters, 64-pixel triangle (about 2080): in +%lu  out +%lu\n",
               (unsigned long)pin, (unsigned long)pout);
     }
     /* gouraud ramp */
@@ -3136,12 +3194,12 @@ static FxU16 gen_const(FxU32 addr, int s, int t, void *ctx)
 static void bank_table(const char *what, FxU16 *s0, FxU16 *s1)
 {
     int l;
-    out("    bank                 %-26s %-26s\n", "bits stuck/reading 0", "bits stuck/reading 1");
-    out("                         RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB\n");
+    out("   bank                %-26s %-26s\n", "bits stuck/reading 0", "bits stuck/reading 1");
+    out("                       RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB\n");
     for (l = 0; l < 4; l++) {
         char a[24], b[24];
         bits16(a, s0[l]); bits16(b, s1[l]);
-        outa((s0[l] | s1[l]) ? A_FAIL : A_NORM, "     %d (s %s, t %s)  %s  (%04x)   %s  (%04x)\n",
+        outa((s0[l] | s1[l]) ? A_FAIL : A_NORM, "   %d (s %s, t %s)  %s  (%04x)   %s  (%04x)\n",
              l, (l & 1) ? "odd " : "even", (l & 2) ? "odd " : "even", a, s0[l], b, s1[l]);
     }
     out("    (bit 15 left, '.' = good, '1' = wrong.  %s)\n", what);
@@ -3298,8 +3356,8 @@ static int tsh_report(void)
             R.tsh_pbank[i] == R.tsh_bank[i] ? "its own" : tex_bank_name(R.tsh_pbank[i]),
             tex_io(R.tsh_pbank[i], R.tsh_pbit[i]), R.tsh_fol[i], R.tsh_err[i]);
         tsh_check(i);
-        out("      check (block 0 rewritten): the two differ in %lu texels, %lu read wrong:\n"
-            "      both read 1: %lu   both read 0: %lu   I/O%d took the other's value: %lu,\n"
+        out("      check (block 0 rewritten): they differ in %lu texels, %lu read wrong:\n"
+            "      both read 1: %lu   both read 0: %lu\n      I/O%d took the other's value: %lu,\n"
             "      I/O%d took the other's value: %lu\n",
             R.tsh_diff[i], R.tsh_fail[i], R.tsh_or[i], R.tsh_and[i],
             R.tsh_bit[i], R.tsh_ab[i], R.tsh_pbit[i], R.tsh_ba[i]);
@@ -3488,21 +3546,23 @@ void t_tex(void)
     FxU16 pats[40], fbbad[4];
     int tg_none;
     static FxU16 px[256 * TEX_PAT_ROWS];
-    int mb = 2, i, l, nb, blk, pass, nshow = 0;
+    int mb = 2, i, l, nb, blk, pass, nshow = 0, stalled = 0;
     FxU32 tsz = 0;
     unsigned long errs = 0;
 
     hr("7  Texture memory (TMU DRAM, 4 chips x 16 bit)");
     R.texsize.ran = R.texdata.ran = R.texaddr.ran = 1;
+    R.texsize.pass = 0;                 /* only set again when the sizing works */
     if (skipped()) { R.texsize.ran = R.texdata.ran = R.texaddr.ran = 0; return; }
     if (R.tmuresp.ran && !R.tmuresp.pass)
-        warnl("the TMU did not answer in the link test - results below will mostly fail\n");
+        warnl("the TMU did not answer in the link test - expect failures below\n");
     r_reset_state();
     g_fifo_stuck = 0;
     memset(R.tx_s0, 0, sizeof(R.tx_s0)); memset(R.tx_s1, 0, sizeof(R.tx_s1));
     memset(R.tx_alias, 0, sizeof(R.tx_alias)); memset(R.tx_xor, 0, sizeof(R.tx_xor));
     memset(R.tb_s0, 0, sizeof(R.tb_s0)); memset(R.tb_s1, 0, sizeof(R.tb_s1));
     memset(R.tb_xor, 0, sizeof(R.tb_xor)); R.tsh_n = 0;
+    R.ts_ran = 0;                       /* x=0 / x=1 check: not reached when the writes stall */
 
     /* ---- 3dfx sizing ---- */
     if (sst1InitGetTmuMemory(sstbase, sst1CurrentBoard, 0, &tsz) && tsz) {
@@ -3544,8 +3604,8 @@ void t_tex(void)
             tex_cfg_mem(4);
             break;
         case TXU_ALIAS:
-            infol("above 2 MB the texels come back as the lower 2 MB (%lu/%lu): no upper\n"
-                  "         bank is selected. Normal for a 2 MB card; on a 4 MB card or an\n"
+            infol("above 2 MB the texels come back as the lower 2 MB (%lu/%lu): no\n"
+                  "         upper bank is selected. Normal for a 2 MB card; on a 4 MB card or an\n"
                   "         add-on, its bank select (RAS / CAS / address) does not reach it.\n",
                   nal, nn);
             break;
@@ -3631,7 +3691,7 @@ void t_tex(void)
             if (!tex_write_block((FxU32)blk << 17, 0, 0, 256, 256, gen_hash, NULL)) {
                 res(0, "texture writes stall at block %d\n", blk);
                 recover();
-                blk = nb; pass = 9;
+                blk = nb; pass = 9; stalled = 1;
             }
         if (pass == 9) break;
         for (blk = 0; blk < nb; blk++) {
@@ -3688,8 +3748,11 @@ void t_tex(void)
     }
     g_tinv = 0;
     R.tx_err = errs;
-    R.texaddr.pass = (errs == 0 && !g_fifo_stuck);
+    R.texaddr.pass = (errs == 0 && !g_fifo_stuck && pass < 9);
+    if (pass >= 9) R.texgood.ran = R.texgood.pass = 0;      /* half a comparison */
     if (R.texaddr.pass) res(1, "every texel holds a unique value over %d MB\n", mb);
+    else if (pass >= 9 && !errs && !stalled) not_run(&R.texaddr);
+    else if (stalled && !errs) out("    the write test could not be finished: nothing was read back\n");
     else {
         int b, any = 0;
         res(0, "%lu texel errors\n", errs);
@@ -3722,11 +3785,11 @@ void t_tex(void)
                 R.txg_unver[0], R.txg_unver[1], R.txg_unver[2], R.txg_unver[3]);
         R.texgood.pass = (R.txg_err == 0);
         if (R.texgood.pass)
-            res(1, "texture memory clean through the good frame buffer bits: %s\n"
+            res(1, "texture memory clean through the good frame buffer bits:\n         %s\n"
                    "         The texture failures above come from the frame buffer.\n",
                 un ? "every texel bit except those above verified" : "every texel bit verified");
         else {
-            res(0, "%lu texels wrong on GOOD frame buffer bits: a texture-side fault of its own\n",
+            res(0, "%lu texels wrong on GOOD frame buffer bits:\n         a texture-side fault of its own\n",
                 R.txg_err);
             out("    wrong texel bits per texture bank (xor):  %04x %04x %04x %04x\n",
                 R.txg_xor[0], R.txg_xor[1], R.txg_xor[2], R.txg_xor[3]);
@@ -3744,6 +3807,7 @@ void t_tf_bus(void)
     FxU32 rgb;
     hr("8  TMU -> FBI data (TF bus), 8 bit per channel");
     R.tf.ran = 1;
+    R.tf.pass = 0;                      /* "texture writes stall" below leaves early */
     R.tf_c0 = R.tf_c1 = R.tf_a0 = R.tf_a1 = 0;
     R.tf_nodecode = 0;
     if (skipped()) { R.tf.ran = 0; return; }
@@ -3812,10 +3876,32 @@ void t_tf_bus(void)
 }
 
 /* ===================================================================== */
+/* TMU config read at one FT or TF delay; 1 = decoded. A delay that hangs the
+   chip so that not even the reset gets through ends here (after_timeout() in
+   hw.c), before anything else is sent. */
+static int delay_try(int ft, int d, FxU32 f3, FxU32 *cfg)
+{
+    FxU16 px[16];
+    volatile FxU32 t1 = g_tmuInit1;
+    int r;
+    if (setjmp(g_step_jmp)) return -2;
+    g_step = 1;
+    if (ft) {
+        ISET(sst->fbiInit3, (f3 & ~SST_FT_CLK_DEL_ADJ) | ((FxU32)d << SST_FT_CLK_DEL_ADJ_SHIFT));
+        wait_render("ft");
+    } else {
+        t1 = (g_tmuInit1 & ~SST_TEX_TF_CLK_DEL_ADJ) | ((FxU32)d << SST_TEX_TF_CLK_DEL_ADJ_SHIFT);
+        ISET(SST_TREX(sst, 0)->trexInit1, t1);
+        wait_render("tf");
+    }
+    r = read_tmu_config(t1, cfg, px, 0);
+    g_step = 0;
+    return r;
+}
+
 void t_sweep_delays(void)
 {
-    FxU32 f3, cfg, t1;
-    FxU16 px[16];
+    FxU32 f3, cfg;
     int d, r, rep;
     unsigned long to;
     hr("9  Link timing: FT and TF clock delay sweep (16 MHz)");
@@ -3825,24 +3911,23 @@ void t_sweep_delays(void)
     R.dither_dup = ensure_sums();
     f3 = IGET(sst->fbiInit3);
     to = g_timeouts; rep = g_timeout_reported; g_timeout_reported = 1;
+    g_scan++;
     out("  3dfx defaults: FT 8 / TF F at 16 MHz bring-up, 5/5 at 50 MHz (FBI rev 2)\n");
     out("  FT delay: ");
     for (d = 0; d < 16; d++) {
-        ISET(sst->fbiInit3, (f3 & ~SST_FT_CLK_DEL_ADJ) | ((FxU32)d << SST_FT_CLK_DEL_ADJ_SHIFT));
-        wait_render("ft");
-        r = read_tmu_config(g_tmuInit1, &cfg, px, 0);
+        r = delay_try(1, d, f3, &cfg);
         if (r == 1 && (!R.tmucfg.pass || cfg == R.cfg_val)) R.ft_ok_mask |= 1 << d;
+        if (r != 1) { ISET(sst->fbiInit3, f3); must_be_alive(); }  /* reset at a delay that works */
         outa(r == 1 ? A_PASS : A_FAIL, "%X", d);
     }
     ISET(sst->fbiInit3, f3);
     wait_render("ft restore");
+    scan_end(); g_scan++;
     out("   (green = config decodes)\n  TF delay: ");
     for (d = 0; d < 16; d++) {
-        t1 = (g_tmuInit1 & ~SST_TEX_TF_CLK_DEL_ADJ) | ((FxU32)d << SST_TEX_TF_CLK_DEL_ADJ_SHIFT);
-        ISET(SST_TREX(sst, 0)->trexInit1, t1);
-        wait_render("tf");
-        r = read_tmu_config(t1, &cfg, px, 0);
+        r = delay_try(0, d, f3, &cfg);
         if (r == 1 && (!R.tmucfg.pass || cfg == R.cfg_val)) R.tf_ok_mask |= 1 << d;
+        if (r != 1) { ISET(SST_TREX(sst, 0)->trexInit1, g_tmuInit1); must_be_alive(); }
         outa(r == 1 ? A_PASS : A_FAIL, "%X", d);
     }
     ISET(SST_TREX(sst, 0)->trexInit1, g_tmuInit1);
@@ -3850,6 +3935,7 @@ void t_sweep_delays(void)
     recover();
     R.scan_timeouts += g_timeouts - to;
     g_timeouts = to; g_timeout_reported = rep;
+    scan_end();
     out("\n");
     if (R.scan_timeouts)
         out("  (%lu pipeline timeouts at delays where the link does not work: expected)\n",
@@ -3944,61 +4030,78 @@ static int cfg_match(FxU32 cfg)
 static int g_row = 0;   /* clock sweep row, high nibble of the trace code */
 #define TR(step) ((g_row << 4) | (step))
 
+/* one FT delay: do config and texels come through? (see delay_try()) */
+static int ft_works(FxU32 f3, int base, int d)
+{
+    FxU32 cfg;
+    FxU16 px[16];
+    int up, ok = 0;
+    if (setjmp(g_step_jmp)) return 0;
+    g_step = 1;
+    /* Texel data travels FBI -> TMU over FT. A texture download over an
+       FT delay that does not work froze the whole PC (PCI bus hang,
+       test 8 alone, last step "FT 0: 512 texels"). So the texels are
+       downloaded at the base FT delay (3dfx's value, works), then FT is
+       switched to d and the TMU only renders them. */
+    mojo_trace(TR(8), "FT %X: upload texels at base FT %X", d, base >> 4);
+    ISET(sst->fbiInit3, (f3 & ~SST_FT_CLK_DEL_ADJ) | ((FxU32)(base >> 4) << SST_FT_CLK_DEL_ADJ_SHIFT));
+    wait_render("ft base");
+    up = small_tex_upload();
+    mojo_trace(TR(7), "FT %X: set delay + config read", d);
+    ISET(sst->fbiInit3, (f3 & ~SST_FT_CLK_DEL_ADJ) | ((FxU32)d << SST_FT_CLK_DEL_ADJ_SHIFT));
+    wait_render("ft");
+    if (read_tmu_config(g_tmuInit1, &cfg, px, 0) == 1 && cfg_match(cfg)) {
+        mojo_trace(TR(0xC), "FT %X: render + read texels", d);
+        ok = up && small_tex_check();
+    }
+    g_step = 0;
+    return ok;
+}
+
+/* one TF delay. TF only carries TMU -> FBI data; the download still uses the
+   base FT delay, so the full upload + check is safe here */
+static int tf_works(int d)
+{
+    FxU32 cfg, t1 = (g_tmuInit1 & ~SST_TEX_TF_CLK_DEL_ADJ) | ((FxU32)d << SST_TEX_TF_CLK_DEL_ADJ_SHIFT);
+    FxU16 px[16];
+    int ok = 0;
+    if (setjmp(g_step_jmp)) return 0;
+    g_step = 1;
+    mojo_trace(TR(9), "TF %X: set delay + config read", d);
+    ISET(SST_TREX(sst, 0)->trexInit1, t1);
+    wait_render("tf");
+    if (read_tmu_config(t1, &cfg, px, 0) == 1 && cfg_match(cfg)) {
+        mojo_trace(TR(0xA), "TF %X: 512 texels", d);
+        ok = small_tex_ok();
+    }
+    g_step = 0;
+    return ok;
+}
+
 /* FT / TF delays (0-15) that work at the current clock: the TMU config
    reads back AND 512 random texels come back right. The other delay stays
-   at 'base'. */
+   at 'base'. Ends early when the base delays do not bring the chip back. */
 static void delay_windows(int base, int *ftm, int *tfm)
 {
-    FxU32 f3 = IGET(sst->fbiInit3), cfg, t1;
-    FxU16 px[16];
+    FxU32 f3 = IGET(sst->fbiInit3);
     int d;
     unsigned long to = g_timeouts;   /* delays at the window edges hang the
                                         pipeline: expected, counted apart */
-    int rep = g_timeout_reported;
+    int rep = g_timeout_reported, stuck = 0;
     g_timeout_reported = 1;          /* no warning for an expected hang */
     *ftm = *tfm = 0;
-    for (d = 0; d < 16; d++) {
-        /* Texel data travels FBI -> TMU over FT. A texture download over an
-           FT delay that does not work froze the whole PC (PCI bus hang,
-           test 8 alone, last step "FT 0: 512 texels"). So the texels are
-           downloaded at the base FT delay (3dfx's value, works), then FT is
-           switched to d and the TMU only renders them. */
-        int up;
-        mojo_trace(TR(8), "FT %X: upload texels at base FT %X", d, base >> 4);
-        ISET(sst->fbiInit3, (f3 & ~SST_FT_CLK_DEL_ADJ) | ((FxU32)(base >> 4) << SST_FT_CLK_DEL_ADJ_SHIFT));
-        wait_render("ft base");
-        up = small_tex_upload();
-        mojo_trace(TR(7), "FT %X: set delay + config read", d);
-        ISET(sst->fbiInit3, (f3 & ~SST_FT_CLK_DEL_ADJ) | ((FxU32)d << SST_FT_CLK_DEL_ADJ_SHIFT));
-        wait_render("ft");
-        if (read_tmu_config(g_tmuInit1, &cfg, px, 0) == 1 && cfg_match(cfg)) {
-            mojo_trace(TR(0xC), "FT %X: render + read texels", d);
-            if (up && small_tex_check()) *ftm |= 1 << d;
-        }
+    for (d = 0; d < 16 && !stuck; d++) {
+        if (ft_works(f3, base, d)) *ftm |= 1 << d;
         mojo_trace(TR(0xE), "FT %X: back to base FT, recover", d);
         /* the TMU reset in recover() is sent over FT: use a working delay */
         ISET(sst->fbiInit3, (f3 & ~SST_FT_CLK_DEL_ADJ) | ((FxU32)(base >> 4) << SST_FT_CLK_DEL_ADJ_SHIFT));
-        recover();
+        stuck = !card_alive() && !card_alive();
     }
-    ISET(sst->fbiInit3, (f3 & ~SST_FT_CLK_DEL_ADJ) | ((FxU32)(base >> 4) << SST_FT_CLK_DEL_ADJ_SHIFT));
-    wait_render("ft restore");
-    for (d = 0; d < 16; d++) {
-        t1 = (g_tmuInit1 & ~SST_TEX_TF_CLK_DEL_ADJ) | ((FxU32)d << SST_TEX_TF_CLK_DEL_ADJ_SHIFT);
-        mojo_trace(TR(9), "TF %X: set delay + config read", d);
-        ISET(SST_TREX(sst, 0)->trexInit1, t1);
-        wait_render("tf");
-        /* TF only carries TMU -> FBI data; the download still uses the
-           base FT delay, so the full upload + check is safe here */
-        if (read_tmu_config(t1, &cfg, px, 0) == 1 && cfg_match(cfg)) {
-            mojo_trace(TR(0xA), "TF %X: 512 texels", d);
-            if (small_tex_ok()) *tfm |= 1 << d;
-        }
+    for (d = 0; d < 16 && !stuck; d++) {
+        if (tf_works(d)) *tfm |= 1 << d;
         mojo_trace(TR(0xE), "TF %X: recover", d);
-        recover();
+        stuck = !card_alive() && !card_alive();
     }
-    ISET(SST_TREX(sst, 0)->trexInit1, g_tmuInit1);
-    wait_render("tf restore");
-    recover();
     R.scan_timeouts += g_timeouts - to;
     g_timeouts = to;
     g_timeout_reported = rep;
@@ -4046,7 +4149,7 @@ static int clk_good(int i) { return clk_ok(i) && R.clk_marg[i] >= 1; }
    change could fail on good cards too (2.2 logs: the same clocks failed on
    a good and a bad Monster 3D). So: wait, reset the pipeline, one
    throw-away config read, then measure. */
-static int clk_measure(int mhz, int d, int *okc, int *te, int *fe)
+static int clk_measure_1(int mhz, int d, int *okc, int *te, int *fe)
 {
     FxU32 cfg;
     FxU16 px[16];
@@ -4088,13 +4191,35 @@ static int clk_measure(int mhz, int d, int *okc, int *te, int *fe)
     return 1;
 }
 
+/* the same, but a clock at which the chip hangs for good ends the measurement
+   at once: nothing came back */
+static int clk_measure(int mhz, int d, int *okc, int *te, int *fe)
+{
+    int r;
+    if (setjmp(g_step_jmp)) { *okc = 0; *te = 9999; *fe = 0; return 1; }
+    g_step = 1;
+    r = clk_measure_1(mhz, d, okc, te, fe);
+    g_step = 0;
+    return r;
+}
+
+/* Does a reset bring the chip back at this clock? If not: back to 16 MHz.
+   When that does not help either, the card is gone and the test ends. */
+static int clk_alive(void)
+{
+    if (card_alive() || card_alive()) return 1;
+    set_grxclk(16, 8, 15);
+    must_be_alive();
+    return 0;
+}
+
 void t_clock_sweep(void)
 {
     /* 16-36 MHz: reference (how the delay windows shrink with speed);
        50 MHz: what games use, decides PASS/FAIL; 52 and 55 MHz: overclocking
        headroom, warn only. 38-49 MHz are not tested: see README.md. */
     static const int f[] = { 16, 25, 30, 33, 36, 50, 52, 55 };
-    int i, n = sizeof(f) / sizeof(f[0]), rep0, basic;
+    int i, n = sizeof(f) / sizeof(f[0]), rep0, basic, aborted = 0;
     unsigned long to0;
     hr("10 Graphics clock sweep (Voodoo1 runs games at 50 MHz)");
     R.clk.ran = 1;
@@ -4112,15 +4237,17 @@ void t_clock_sweep(void)
     to0 = g_timeouts; rep0 = g_timeout_reported; g_timeout_reported = 1;
     basic = 0;
     g_cfg_have = 0;
+    g_scan++;
     out("  MHz  FT/TF cfg  tex   fb FT window        TF window       margin retry\n");
     /* commit the log to disk now and after every row, so a freeze does not
        leave a 0-byte log; with /TRACE (menu T) after every line and step */
     log_sync(opt.trace);
     for (i = 0; i < n; i++) {
-        int d = default_delay_for(f[i]), okc = 0, te = 0, fe = 0, ftm = 0xFFFF, tfm = 0xFFFF, j = R.clk_n, settle = 0;
+        int d = default_delay_for(f[i]), okc = 0, te = 0, fe = 0, ftm = 0xFFFF, tfm = 0xFFFF, j = R.clk_n, settle = 0, alive;
         char a[20], b[20];
         g_row = i;
         if (!clk_measure(f[i], d, &okc, &te, &fe)) { out("  %3d  could not set clock\n", f[i]); continue; }
+        alive = clk_alive();
         if (i == 0) {
             g_win_tex = te == 0;
             if (fe || R.dither_dup) {
@@ -4128,18 +4255,24 @@ void t_clock_sweep(void)
                 out("  (the frame buffer already fails at 16 MHz, and every TMU readback goes\n"
                     "   through it: no delay windows. The table only shows whether the errors\n"
                     "   change with the clock.)\n");
+            } else if (!okc && R.tmuresp.ran && !R.tmuresp.pass && !(R.ft_ok_mask && R.tf_ok_mask)) {
+                basic = 1;      /* 256 delay settings that cannot work: 2 to 3 minutes */
+                out("  (the TMU does not answer with any delay, see sections 6 and 9: no delay\n"
+                    "   windows)\n");
             } else if (!g_win_tex)
                 out("  (texture data already fails at 16 MHz: windows use the TMU config\n"
                     "   readback only)\n");
         }
-        if (!basic && (okc < 3 || te || fe)) {
+        if (alive && !basic && (okc < 3 || te || fe)) {
             /* one repeat at the same clock and delays before it counts */
             int o2, t2, f2;
             if (clk_measure(f[i], d, &o2, &t2, &f2) && o2 == 3 && !t2 && !f2) {
                 settle = 1; okc = o2; te = t2; fe = f2;
             }
+            alive = clk_alive();
         }
-        if (!basic) delay_windows(d, &ftm, &tfm);
+        if (!alive) ftm = tfm = 0;
+        else if (!basic) { delay_windows(d, &ftm, &tfm); alive = clk_alive(); }
         R.clk_mhz[j] = f[i]; R.clk_cfg[j] = okc; R.clk_tex[j] = te; R.clk_fb[j] = fe;
         R.clk_del[j] = d; R.clk_ftm[j] = ftm; R.clk_tfm[j] = tfm; R.clk_settle[j] = settle;
         {
@@ -4160,7 +4293,7 @@ void t_clock_sweep(void)
                  "  %3d%c %X/%X  %d/3 %4d %4d %s %s %s", f[i], settle ? '*' : ' ',
                  d >> 4, d & 15, okc, te > 9999 ? 9999 : te, fe > 9999 ? 9999 : fe, a, b, ms);
         }
-        if (!basic && (okc < 3 || te || R.clk_marg[j] < 1) && ftm && tfm) {
+        if (alive && !basic && (okc < 3 || te || R.clk_marg[j] < 1) && ftm && tfm) {
             int bf = mid_of_run(ftm), bt = mid_of_run(tfm), c2, t2, f2;
             mojo_trace(TR(0xB), "%d MHz: retry with FT %X TF %X", f[i], bf, bt);
             if (clk_measure(f[i], (bf << 4) | bt, &c2, &t2, &f2)) {
@@ -4173,7 +4306,8 @@ void t_clock_sweep(void)
         out("\n");
         log_sync(opt.trace);
         R.clk_n++;
-        if (key_abort()) break;
+        (void)clk_alive();
+        if (key_abort()) { warnl("aborted by ESC\n"); aborted = 1; break; }
     }
     R.scan_timeouts += g_timeouts - to0;
     g_timeouts = to0;
@@ -4191,6 +4325,7 @@ void t_clock_sweep(void)
     }
     mojo_trace(0xFD, "sweep done: 3dfx re-init");
     hw_reinit();
+    scan_end();
     tex_cfg_mem(R.tex_mb ? R.tex_mb : 2);
     mojo_trace(0xFE, "re-init done");
     log_sync(0);
@@ -4219,6 +4354,11 @@ void t_clock_sweep(void)
         /* games run at 50 MHz: only that clock (and memory errors anywhere)
            make the sweep FAIL; other clocks only warn */
         R.clk.pass = !nfb && !low && (g50 < 0 ? !nedge : clk_good(g50));
+        if (aborted && R.clk.pass) {
+            not_run(&R.clk);
+            out("  (back to 16 MHz, 3dfx init defaults)\n");
+            return;
+        }
         R.clk_warn = R.clk.pass && nedge;
         if (R.clk_kind == CLK_OK) res(1, "clock sweep clean, 3dfx's delays have margin at every clock\n");
         else if (R.clk.pass) {
@@ -4295,7 +4435,7 @@ void live_monitor(void)
     static Inter ia;
     int beep = 1, k, rows = con_rows();
     clock_t t0 = clock();
-    char b[100];
+    char b[128];        /* the per-bit line is 104 characters with four 10-digit counts */
     memset(err, 0, sizeof(err)); memset(bitc, 0, sizeof(bitc)); memset(msk, 0, sizeof(msk));
     memset(&ia, 0, sizeof(ia));
     con_cls(A_NORM);

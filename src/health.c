@@ -87,12 +87,7 @@ static void lane_kinds(FxU16 (*m)(int), int *one, int *pair, int *all, int *othe
     }
 }
 
-static int fb_alias(void)
-{
-    int b;
-    for (b = 0; b < 10; b++) if (R.fb_alias_x[b] > 16 || R.fb_alias_y[b] > 16) return 1;
-    return R.fb_alias_buf > 16;
-}
+static int fb_alias(void) { return fb_alias_fault(); }
 
 static int tx_alias(void)
 {
@@ -189,7 +184,9 @@ static void collect(void)
     int i, one = 0, pair = 0, all = 0, other = 0;
     int fb_ran = R.fbdata.ran && R.fbaddr.ran;
     int fb_ok = fb_ran && R.fbdata.pass && R.fbaddr.pass && (!R.fbfull.ran || R.fbfull.pass);
-    int cpu_path = R.pt_ran && R.pt_e0 > 100 && R.pt_erd == 0 && !pt_ramp_major() && !fbi_drawn_fails_4b();
+    /* not with aliasing: it makes CPU data fail and FBI-drawn stripes pass by itself */
+    int cpu_path = R.pt_ran && R.pt_e0 > 100 && R.pt_erd == 0 && !pt_ramp_major() && !fbi_drawn_fails_4b() &&
+                   !fb_alias();
     int wait_helps = R.pt_ran && R.pt_e0 > 100 && R.pt_e1 * 5 < R.pt_e0;
     int fbi_drawn_bad = (R.pt_ran && R.pt_e0 > 100 && (pt_ramp_major() || R.pt_erd)) || fbi_drawn_fails_4b();
     int tx_ran = R.texdata.ran && R.texaddr.ran;
@@ -239,6 +236,9 @@ static void collect(void)
     if (R.pci.ran && !R.pci.pass) {
         if (pci_bus < 0 && !R.pci_ndev) {
             /* MOJO2 could not read config space at all: nothing about the card */
+        } else if (R.pci_nobar) {
+            /* the card answers; the BIOS gave it no address (some do with PnP OS = Yes) */
+            ev(P_HOST, 30, "the BIOS gave the card no memory address (BAR0 = 0)");
         } else if (pci_bus < 0 && R.pci_near_bits) {
             ev(P_PCIB, 20, "Voodoo ID reads back with wrong bits (PCI AD line)");
             ev(P_FBI, 2, "ID with wrong bits (FBI AD pin, or the trace)");
@@ -268,7 +268,7 @@ static void collect(void)
             ev(P_FBI, 2, "AD lines wrong in the register test (FBI input pins)");
         }
     }
-    if (R.init.ran && !R.init.pass) {
+    if (R.init.ran && !R.init.pass && !R.pci_nobar) {   /* no address: nothing to init */
         if (sst1HangCount) {
             ev(P_CLK, 6, "FBI never goes idle in 3dfx init");
             ev(P_FBI, 4, "FBI never goes idle in 3dfx init");
@@ -276,6 +276,17 @@ static void collect(void)
         }
         if (R.dac_type > 2) { ev(P_DAC, 10, "3dfx init cannot detect the RAMDAC"); ev(P_FBI, 1.5, "RAMDAC not detected"); }
         if (!sst1HangCount && R.dac_type <= 2) ev(P_FBI, 3, "3dfx init failed");
+    }
+    if (R.hung) {
+        if ((R.hung_stat & (SST_FBI_BUSY | SST_TMU_BUSY)) == SST_TMU_BUSY) {
+            ev(P_TMU, 4, "the TMU stays busy: the card hung during the tests");
+            ev(P_LINK, 4, "the TMU stays busy: the card hung during the tests");
+            ev(P_CLK, 3, "the TMU stays busy: the card hung during the tests");
+        } else {
+            ev(P_CLK, 6, "the FBI stays busy: the card hung during the tests");
+            ev(P_FBI, 4, "the FBI stays busy: the card hung during the tests");
+            ev(P_FBDRAM, 2, "the FBI stays busy (a DRAM may hold the bus)");
+        }
     }
     if (R.dacbus.ran) {
         if (R.dacbus.pass) ev(P_DAC, 0.4, "DAC data bus D0-D7 OK both ways");
@@ -313,6 +324,11 @@ static void collect(void)
             ev(P_FBBUS, 6, "frame buffer cells alias: address line / RAS / CAS");
             ev(P_FBDRAM, 2, "frame buffer cells alias");
             ev(P_FBI, 2, "frame buffer cells alias (FBI address pins)");
+        }
+        if (fb_alias()) {
+            /* every bit looks wrong when cells hold other cells' data: the
+               lane pattern below says nothing more */
+            one = pair = all = other = 0;
         }
         if (one && !pair && !all && !cpu_path) {
             ev(P_FBDRAM, 5, "errors confined to single DRAM lanes");
@@ -668,7 +684,9 @@ void health_summary(void)
              pname[order[i]], h * 100, h < 0.4 ? "SUSPECT" : h < 0.75 ? "check" : "probably OK");
         k++;
     }
-    if (!k) out("  Every part 90%% or better.\n");
+    if (!k && tests_failed())
+        out("  No part stands out, but tests failed: go by the findings below.\n");
+    else if (!k) out("  Every part 90%% or better.\n");
 }
 
 static void bar(char *o, double h)

@@ -1,7 +1,9 @@
-MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 
 == 1  PCI bus ================================================================
-  bus 0 dev  0: 121A:0001  Voodoo Graphics (SST-1)  <- supported
+  devices answering (bus:dev  vendor:device  class):
+    0:00  121a:0001  040000 multimedia  Voodoo Graphics (SST-1)  <- supported
+    0:01  5333:8811  030000 display
   Voodoo at bus 0 dev 0   id 0001121a  rev 2  class 040000
   command 0002  status 0080  latency 0  BAR0 d0000008  irq 000000ff
   initEnable(40) 00000000  busSnoop0(44) 00000000  busSnoop1(48) 00000000
@@ -15,14 +17,16 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   before init (left by the last program / power-on): status 0ffff03f
     fbiInit0..4 = 00000410 00201102 80000040 001e4000 00000001
     (video unit in reset = 3dfx shutdown state, DRAM refresh off)
+  chip names and pins: card not chosen (menu C, then W), so chips are named
+    by lane / bank
   FBI revision 2 (.5 micron)   FBI strap/config 0   DAC: ICS ICS5342
   VGA pass-through power-on bit clear, regulator flag 0
-  [PASS] board initialised (graphics clock 16 MHz, like mojo during detection)
+  [PASS] board initialised (graphics clock 16 MHz, as during detection)
   graphics clock readback: GCLK0 ff/ff = 7.0 MHz  GCLK1 79/79 = 8.2 MHz
     PLL ctrl ff -> memory clock from GCLK1
   [INFO] PLL registers read FF: not readable here (emulator) - ignored
   3dfx FBI memory sizing: 2 MB   SLI detect: 0
-  5 tries (like mojo): 4 MB x0  2 MB x5  1 MB x0  0 MB x0
+  5 tries: 4 MB x0  2 MB x5  1 MB x0  0 MB x0
   3dfx sizing pixels  (wrote -> read twice; 'word' = same 64-bit word)
    4 MB check (Z buffer, upper 2 MB):
     Z     (128,100) lane 0  dead -> ffff ffff  no     word **** ffff ffff ffff
@@ -34,10 +38,12 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     front ( 10, 10) lane 2  dead -> dead dead  ok     word 0000 0000 **** 0000
     front (100,200) lane 0  5a5a -> 5a5a 5a5a  ok     word **** 0000 0000 0000
   [PASS] 3dfx frame buffer sizing found 2 MB
+  3dfx texture memory sizing: 2 MB (section 7 tests every texel)
 
 == 3  DAC data bus (FBI <-> RAMDAC, D0-D7) ===================================
-  ICS5342 PLL registers: GCLK1 79  VCLK1 55  VCLK7 71
-  walking 1/0 via DAC address register: reads 0: ........  reads 1: ........
+  ICS5342 PLL registers: GCLK1 79  VCLK1 55  VCLK7 71  (defaults: reads work)
+  walking 1/0 via DAC address register:  reads 0: ........  reads 1: ........
+  walking 1/0 via DAC pixel read mask:    reads 0: ........  reads 1: ........
   [PASS] DAC data bus D0-D7 OK in both directions
 
 == 3b PCI data lines AD2-AD27 (FBI register, no memory involved) =============
@@ -69,12 +75,12 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   The same random data in three pixel formats: each format puts a PCI AD
   line on a different memory bit. Errors that follow the AD line = lost on
   the way IN; errors that stay on one memory bit = memory side.
-    path                                    wrong/tested  wrong bits per lane 0-3
+    path                                    wrong/tested  wrong bits, lane 0-3
     CPU 565, 2 pixels per write                 0/51200 
     CPU 555, 2 pixels per write                 0/51200 
     CPU 888, 1 pixel per write                  0/51200 
     FIFO register c1 -> 1-pixel fills           0/8192  
-    FBI-drawn bands, lanes differ               0/8192    (pixel centre 0)
+    FBI-drawn bands, lanes differ               0/8192    (centre 0)
   [PASS] every write path delivers the data unchanged
 
 == 4c Read path: stored wrong, or read back wrong? ===========================
@@ -86,12 +92,19 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     wrong pixels per read:  0  0  0  0   (of 51200)
   [PASS] the frame reads back exactly, 4 times and through the FBI's read swap
 
+== 4d Frame buffer: every cell of ALL the memory (front, back, Z/aux) ========
+  3dfx sizing: 2 MB. 3 buffers of 676 KB (832 x 416) = 2028 of 2048 KB
+  (99.0%), written completely before anything is read back.
+    pass 1 (normal) done, errors so far 0
+    pass 2 (inverted) done, errors so far 0
+  [PASS] all 2 MB: every cell holds a unique value (99.0% of the memory)
+
 == 5  FBI rendering (TMU not involved) =======================================
   [PASS] fast fill (FBI writes a rectangle by itself)
   [PASS] flat triangles (triangle setup + rasteriser)
-  [INFO] pixel counters, 64-pixel right triangle: in +0  out +2016 (about 2080)
+  [INFO] pixel counters, 64-pixel triangle (about 2080): in +0  out +2016
   [PASS] Gouraud ramp (colour iterators): first 0000 last f81f
-  [PASS] dither table (mojo builds it before the TMU check): 0 duplicates
+  [PASS] dither table (needed to read the TMU): 0 duplicates
 
 == 6  TMU link: does the TMU answer, and what does it send? ==================
   The FBI pre-paints an area, then draws a triangle whose colour comes only
@@ -102,7 +115,7 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
       of 64 pixels: 64 correct, 0 untouched, 0 other   (pixel counter +496)
   [PASS] TMU answers and delivers pixels
   [PASS] TMU constant output all-0 / all-1 correct
--- TMU config readback, exactly like mojo (mojo prints 0xdead if it fails)
+-- TMU config readback, the way 3dfx's own code does it
     run 0 pixels: 0002 0002 0002 0002 0002 0002 0002 0002
                  0002 0002 0002 0002 0003 0002 0002 0002
     run 0: config = 0x000011  (TMU revision 1, 2nd TMU bit 0)
@@ -118,14 +131,19 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 == 7  Texture memory (TMU DRAM, 4 chips x 16 bit) ============================
   [PASS] 3dfx texture memory sizing: 2 MB
     texel alignment verified (pixel x shows texel s=x)
--- data lines: walking 1 / walking 0 per lane (lane = texel s mod 4)
-    lane  bits stuck/reading 0       bits stuck/reading 1      
-          RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB
-     0    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     1    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     2    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     3    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-    (bit 15 left, '.' = good, '1' = wrong.  texture RAM at 0..38 KB)
+  [INFO] above 2 MB the texels come back as the lower 2 MB (1024/1024): no
+         upper bank is selected. Normal for a 2 MB card; on a 4 MB card or an
+         add-on, its bank select (RAS / CAS / address) does not reach it.
+-- data lines: walking 1 / walking 0 per texture DRAM bank
+    The TMU reads a 2x2 texel footprint in one go: bank = texel s odd + 2 x
+    t odd, one DRAM chip each (which physical chip: scope menu S -> 5).
+   bank                bits stuck/reading 0       bits stuck/reading 1      
+                       RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB
+   0 (s even, t even)  ..... ...... .....  (0000)   ..... ...... .....  (0000)
+   1 (s odd , t even)  ..... ...... .....  (0000)   ..... ...... .....  (0000)
+   2 (s even, t odd )  ..... ...... .....  (0000)   ..... ...... .....  (0000)
+   3 (s odd , t odd )  ..... ...... .....  (0000)   ..... ...... .....  (0000)
+    (bit 15 left, '.' = good, '1' = wrong.  texture RAM at 0..76 KB)
   [PASS] all 64 texture data lines OK (write via FT, read back via TF)
 -- texture drawn at x=0 and x=1: texel side or frame buffer side?
     errors at x=0: 0, at x=1: 0 (of 4096 texels each)
@@ -163,13 +181,6 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
    30  9/9  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
    33  9/9  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
    36  9/9  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
-   38  9/9  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
-   40  9/9  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
-   43  8/8  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
-   45  7/7  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
-   46  7/7  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
-   48  6/6  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
-   49  6/6  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
    50  5/5  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
    52  5/5  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
    55  4/4  3/3    0    0 0123456789ABCDEF 0123456789ABCDEF  ok 
@@ -185,17 +196,19 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Frame buffer address lines + cells          [ PASS ]
   Write path map (4b: formats, FIFO, FBI)     [ PASS ]
   Read path (4c: re-read, read swap)          [ PASS ]
+  Whole frame buffer, every cell (4d)         [ PASS ]
   FBI rendering + dither table                [ PASS ]
   TMU answers (delivers pixels)               [ PASS ]
   TMU constant output (TF all-0/all-1)        [ PASS ]
-  TMU config readback (mojo's 0xdead step)    [ PASS ]
+  TMU config readback                         [ PASS ]
   TMU memory sizing (3dfx)                    [ PASS ]
   Texture memory data lines                   [ PASS ]
   Texture memory address lines + cells        [ PASS ]
+  Texture cells via good FB bits (x=0+1)      [  --  ]
   TF bus 8-bit colour + alpha                 [ PASS ]
   FT/TF delay sweep                           [ PASS ]
   Clock sweep 16-55 MHz                       [ PASS ]
-  pipeline timeouts: 0   3dfx idle-loop timeouts: 0   (delay scans: 0, expected)
+  timeouts: pipeline 0, 3dfx idle loops 0, delay scans 0 (expected)
 
 == HEALTH ESTIMATE  (per part, from all findings) ============================
   FBI 98%   TMU 99%   FB DRAM 99%   TEX DRAM 99%   board 98%   RAMDAC 98%
@@ -217,12 +230,12 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
       /3.3  TMU answers; constants and config readback correct
   Texture bus: TMU<->DRAM traces/joints    [##########]  99%  probably OK
       /6.7  texture memory: every texel OK
+  Texture DRAM chips                       [##########]  99%  probably OK
+      /10.0 texture memory: every texel OK
   Frame buffer DRAM chips                  [##########]  99%  probably OK
       /10.0 frame buffer: every data line and cell OK
   FBI<->TMU link (FT/TF traces, joints)    [##########]  99%  probably OK
       /3.3  TMU constants and config readback correct
-  Texture DRAM chips                       [##########]  99%  probably OK
-      /10.0 texture memory: every texel OK
   xN = finding makes a fault there N times more likely, /N = N times less.
   Rule of thumb from the patterns (src/health.c), not repair statistics.
 
@@ -241,4 +254,4 @@ MOJO2 2.5 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Every part 90% or better.
   All tests passed.
   Nothing found: the card passes every test MOJO2 can run.
-  Time 38 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 18 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

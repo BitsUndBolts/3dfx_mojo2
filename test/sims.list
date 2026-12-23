@@ -1,0 +1,28 @@
+# name|MOJO2 options      one run per line, used by run-sims.sh
+healthy|/AUTO
+tmudead|/AUTO /SIM:tmudead
+tfbit5|/AUTO /SIM:tfbit:5
+ftbit3|/AUTO /SIM:ftbit:3
+ftbit19|/AUTO /SIM:ftbit:19
+texlane35|/AUTO /SIM:texlane:3:5
+texshort|/AUTO /SIM:texshort:0:12:13
+texshortx|/AUTO /SIM:texshort:2:3:9
+texaddr18|/AUTO /SIM:texaddr:18
+fblane17|/AUTO /SIM:fblane:1:7
+fbaddr0|/AUTO /SIM:fbaddr:0
+fbaddr4|/AUTO /SIM:fbaddr:4
+fbaddr8|/AUTO /SIM:fbaddr:8
+fbaddr9|/AUTO /SIM:fbaddr:9
+cfgnoise|/AUTO /SIM:cfgnoise
+bridge34|/AUTO /SIM:bridge:3:4
+bridge2319|/AUTO /SIM:bridge:23:19
+fbstuck7|/AUTO /SIM:fbstuck:7
+lanebr137|/AUTO /SIM:lanebridge:1:3:7
+lanebrand|/AUTO /SIM:lanebridge:1:7:7
+pciwr23|/AUTO /SIM:pciwr:23
+fbiwr0|/AUTO /SIM:fbiwr:23:19:0
+fbiwr1|/AUTO /SIM:fbiwr:23:19:1
+fbiwr2|/AUTO /SIM:fbiwr:23:19:2
+dqleak|/AUTO /SIM:dqleak:10:7:3
+dqdet|/AUTO /SIM:dqdet:10:7:3
+rdpath|/AUTO /SIM:rdpath:23:19

@@ -9,3 +9,5 @@ after the repair. PC: 440BX board, Celeron 1.2 GHz, `CARD=refboard`.
 |---|---|---|
 | 01_v2.13.LOG | 2.13 | every test passes |
 | 02_v2.13_sim_texshort.LOG | 2.13 | the same card with a simulated fault, `/SIM:texshort:3:12:13`: MOJO2 names U4 and pins 36/37 |
+| 03_v2.15.LOG | 2.15 | every test passes, 14 s |
+| 04_v2.15_sim_hang.LOG | 2.15 | a simulated hang in the clock sweep, `/SIM:hang:10`: MOJO2 stops after 5 s and says where |

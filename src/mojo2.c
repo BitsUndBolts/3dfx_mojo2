@@ -6,6 +6,7 @@
  * General Public License).
  */
 #include "mojo2.h"
+#include <signal.h>
 
 Opts opt;
 
@@ -116,6 +117,17 @@ static void wrapout(const char *s, int indent, int w, int lines)
     }
 }
 
+/* how much of a "name, name, name" list fits into w characters, ending after
+   a ", " (names contain spaces themselves: never cut inside one) */
+static int list_cut(const char *s, int w)
+{
+    int k, best = 0, len = (int)strlen(s);
+    if (len <= w) return len;
+    for (k = 0; k < w && k + 1 < len; k++)
+        if (s[k] == ',' && s[k + 1] == ' ') best = k + 1;
+    return best ? best : w;
+}
+
 static const struct { TR *t; const char *name; } g_trs[] = {
     { &R.pci, "PCI" }, { &R.init, "init" }, { &R.dacbus, "DAC bus" }, { &R.pcibus, "PCI lines" },
     { &R.fbdata, "FB data lines" }, { &R.fbaddr, "FB cells" }, { &R.wpath, "write path" },
@@ -125,27 +137,54 @@ static const struct { TR *t; const char *name; } g_trs[] = {
     { &R.texaddr, "texture cells" }, { &R.texgood, "texture via good FB" }, { &R.tf, "TF bus" }, { &R.ftsweep, "delay sweep" },
     { &R.clk, "clock sweep" } };
 
+/* names of the tests that failed (want = 0) or did not run (want = 1).
+   "texture via good FB" only runs when the frame buffer is faulty. */
+static char g_names[256];           /* all 20 names with separators: 235 characters */
+static int test_names(int want)
+{
+    int i, n = 0;
+    g_names[0] = 0;
+    for (i = 0; i < (int)(sizeof(g_trs) / sizeof(g_trs[0])); i++) {
+        const TR *t = g_trs[i].t;
+        if (want ? (t->ran || t == &R.texgood) : (!t->ran || t->pass)) continue;
+        sprintf(g_names + strlen(g_names), "%s%s", n ? ", " : "", g_trs[i].name);
+        n++;
+    }
+    return n;
+}
+int tests_failed(void) { return test_names(0); }
+
+/* two lines at most, cut between names; what does not fit is counted */
+static void name_lines(const char *head)
+{
+    const char *p = g_names;
+    int w = 79 - (int)strlen(head), k = list_cut(p, w);
+    out("%s%.*s\n", head, k, p);
+    for (p += k; *p == ' '; p++) ;
+    if (!*p) return;
+    k = list_cut(p, w);
+    if (p[k]) {
+        int left = 0;
+        const char *q;
+        k = list_cut(p, w - 19);
+        for (q = p + k; *q; q++) if (*q == ',') left++;
+        out("%*s%.*s +%d more (SUMMARY)\n", (int)strlen(head), "", k, p, left + 1);
+    } else out("%*s%s\n", (int)strlen(head), "", p);
+}
+
 /* the last screen: health, failed tests, findings, likely cause */
 void result_page(long secs)
 {
-    char fl[200];
-    int i, nf = 0;
+    int i, nf, nr;
     hr("RESULT  (one screen; every detail is above in MOJO2.LOG)");
     health_summary();
-    fl[0] = 0;
-    for (i = 0; i < (int)(sizeof(g_trs) / sizeof(g_trs[0])); i++)
-        if (g_trs[i].t->ran && !g_trs[i].t->pass) {
-            sprintf(fl + strlen(fl), "%s%s", nf ? ", " : "", g_trs[i].name);
-            nf++;
-        }
-    if (nf) {
-        int k = (int)strlen(fl);
-        out("  Failed: ");
-        if (k > 68) { k = 68; while (k > 0 && fl[k] != ' ') k--; }
-        { char c = fl[k]; fl[k] = 0; out("%s\n", fl); fl[k] = c; }
-        if (fl[k]) wrapout(fl + k + 1, 10, 68, 1);
-    }
-    else outa(A_PASS, "  All tests passed.\n");
+    nf = tests_failed();
+    if (nf) name_lines("  Failed: ");
+    if (R.hung) outa(A_FAIL, "  STOPPED in section %s (%s): the card hung.\n", R.hung_sec, R.hung_name);
+    nr = R.init.pass ? test_names(1) : 0;       /* no card, no init: said above */
+    if (nr) {
+        name_lines("  Not run: ");
+    } else if (!nf) outa(A_PASS, "  All tests passed.\n");
     if (R.clk_warn) out("  Note: some clocks other than 50 MHz have no FT/TF margin (section 10).\n");
     for (i = 0; i < g_dn && i < 4 && !(nf == 0 && !strncmp(g_dsum[0], "All tests passed", 16)); i++) {
         outa(A_WARN, "  %d) ", i + 1);
@@ -236,12 +275,7 @@ static void rank_adjust(Cand *c, int n)
     }
 }
 
-static int fb_aliasing(void)
-{
-    int b;
-    for (b = 0; b < 10; b++) if (R.fb_alias_x[b] > 16 || R.fb_alias_y[b] > 16) return 1;
-    return R.fb_alias_buf > 16;
-}
+static int fb_aliasing(void) { return fb_alias_fault(); }
 
 static int tex_explained_by_fb(void)
 {
@@ -521,14 +555,18 @@ static void ranked(int inter, int onechip)
     g_rkn = 0;
     for (i = 0; i < n && i < 2; i++) { squeeze(g_rk[i], c[i].txt, 68); g_rkp[i] = c[i].pct; g_rkn++; }
     if (!n) {
-        if (R.fbdata.pass && R.fbaddr.pass && R.tmucfg.pass && R.texaddr.pass && R.tmuconst.pass)
+        if (!tests_failed() && !test_names(1))
             g_rk_none = "Nothing found: the card passes every test MOJO2 can run.";
+        else if (R.hung && !tests_failed())
+            g_rk_none = "No ranking: the card hung before the tests were complete.";
+        else if (!tests_failed())
+            g_rk_none = "No ranking: nothing has failed so far.";
         else
             g_rk_none = "No confident ranking for this pattern yet - see DIAGNOSIS.";
         out("  %s\n", g_rk_none);
     } else {
         out("  Because %s:\n", why);
-        if (g_adj[0]) out("  (weighed with: %s)\n", g_adj + 2);
+        if (g_adj[0]) out("  (weighed with:\n   %s)\n", g_adj + 2);
         for (i = 0; i < n; i++) outa(i == 0 ? A_WARN : A_NORM, "   %3d%%  %s\n", c[i].pct, c[i].txt);
     }
     /* most likely OK */
@@ -598,7 +636,9 @@ void verdict(void)
     sumline("TF bus 8-bit colour + alpha", &R.tf);
     sumline("FT/TF delay sweep", &R.ftsweep);
     sumline("Clock sweep 16-55 MHz", &R.clk);
-    out("  pipeline timeouts: %lu   3dfx idle-loop timeouts: %lu   (delay scans: %lu, expected)\n",
+    if (R.hung) outa(A_FAIL, "  STOPPED in section %s (%s): the card hung. [ -- ] = not run\n",
+                     R.hung_sec, R.hung_name);
+    out("  timeouts: pipeline %lu, 3dfx idle loops %lu, delay scans %lu (expected)\n",
         g_timeouts, (unsigned long)sst1HangCount, R.scan_timeouts);
 
     health_report();
@@ -648,6 +688,18 @@ void verdict(void)
                 "be tested. Check 5V, PCI CLK, RST#, IDSEL/FRAME#.. (DIAGNOSIS)");
         return;
     }
+    if (R.pci.ran && !R.pci.pass && R.pci_nobar) {
+        D("The BIOS gave the Voodoo no memory address (BAR0 is 0), so nothing on the\n"
+          "     card could be tested. That is usually the PC, not the card:\n"
+          "     - BIOS setup: set \"PnP OS installed\" to No (with Yes, some BIOSes\n"
+          "       leave the address to Windows)\n"
+          "     - or let the BIOS reset its PCI configuration data, try another slot\n"
+          "     If that changes nothing: the address is held in PCI AD24-AD31, and a\n"
+          "     line among them that cannot carry a 1 looks the same (fingers %s %s\n"
+          "     %s %s %s %s %s %s).\n", pci_pin(24), pci_pin(25), pci_pin(26), pci_pin(27),
+          pci_pin(28), pci_pin(29), pci_pin(30), pci_pin(31));
+        return;
+    }
     if (R.pci.ran && !R.pci.pass) {
         D("The Voodoo is not usable on the PCI bus. Check seating, the gold fingers,\n"
           "     the 5V supply on the card and the PCI series resistors.\n");
@@ -663,6 +715,23 @@ void verdict(void)
         if (!n) D("3dfx init failed. See M2INIT.LOG for the exact step.\n");
         return;
     }
+    if (R.hung) {
+        if (R.hung == HANG_DEAD)
+            D("The card stopped answering in section %s (%s). It stays busy,\n"
+              "     also after a reset; everything after that was skipped.\n", R.hung_sec, R.hung_name);
+        else
+            D("The card hangs again and again, last in section %s (%s).\n"
+              "     A reset brings it back; MOJO2 stopped after %.0f s of waiting.\n",
+              R.hung_sec, R.hung_name, g_waited);
+        out((R.hung_stat & (SST_FBI_BUSY | SST_TMU_BUSY)) == SST_TMU_BUSY
+            ? "     Only the TMU is busy: TMU clock (pin 186), reset (pin 208), supply, and\n"
+              "     the bus between FBI and TMU.\n"
+            : "     The FBI is busy: its clock and supply, its solder joints, or a frame\n"
+              "     buffer DRAM that holds the bus. Does a chip get very hot?\n");
+        if (R.hung == HANG_DEAD)
+            out("     Switch the PC off and on before the next run. If it stops later on a\n"
+                "     cold card, heat plays a part: cool one chip after the other.\n");
+    }
     if (R.pci_status_after & 0x8000)
         D("PCI parity errors were detected: a PCI AD/PAR line is marginal.\n");
     if (R.dacbus.ran && !R.dacbus.pass)
@@ -672,8 +741,10 @@ void verdict(void)
 
     /* CPU-written data fails, FBI-drawn data / slower PCI writes do not */
     g_pciw = R.pt_ran && R.pt_e0 > 100 && R.pt_e1 * 5 < R.pt_e0;
+    /* not with aliasing: cells that share data fail for CPU data and read back
+       clean for FBI-drawn stripes (the same in every row) all by themselves */
     g_pcic = !g_pciw && R.pt_ran && R.pt_e0 > 100 && R.pt_erd == 0 && !pt_ramp_major() &&
-             !fbi_drawn_fails_4b();
+             !fbi_drawn_fails_4b() && !fb_aliasing();
     if (rp_readpath()) {
         int v, i;
         char lst[80];
@@ -711,7 +782,7 @@ void verdict(void)
         char nm[80];
         for (l = 0; l < 4; l++) m[l] = (FxU16)(R.gb_lane[l] | R.ff_lane[l] | R.wp_pos[0][l]);
         D("The FBI's OWN writes fail on the same bits as CPU data: exact Gouraud\n"
-          "     bands %lu of %lu wrong, single-pixel fills %lu of %lu (section 4b). And\n"
+          "     bands %lu of %lu wrong, single-pixel fills %lu of %lu (4b). And\n"
           "     the error stays on the same memory bit whatever PCI AD line carries\n"
           "     it (565, 555, 888 formats). So the PCI side and the FBI's input are\n"
           "     fine: the data goes wrong between the FBI and the DRAM cells.\n",
@@ -814,7 +885,7 @@ void verdict(void)
           p1 >= 97 && p0 <= 3 ? "STUCK LOW" : p0 >= 97 && p1 <= 3 ? "STUCK HIGH" : "not stuck high or low",
           kd[R.rv_kind[k] < 6 ? R.rv_kind[k] : 5]);
         if (R.rv_pdiff[k] >= 0.95) {
-            char more[140];
+            char more[200];     /* the longest text below is 173 characters */
             more[0] = 0;
             if (R.rv_pfrac[k] >= 0.97) strcpy(more, " A hard short between the two lines.");
             else if ((R.rv_kind[k] == RV_DET || R.rv_kind[k] == RV_CTX) && R.rv_spread[k] >= 5)
@@ -1103,11 +1174,14 @@ void verdict(void)
             D("Frame buffer data lines wrong on several lanes (%04x %04x %04x %04x),\n"
               "     see the per-bit classification in section 4.\n", m[0], m[1], m[2], m[3]);
     }
-    if (R.fbaddr.ran && !R.fbaddr.pass && R.fbdata.pass && !common) {
-        int b, al = 0;
+    if (R.fbaddr.ran && !R.fbaddr.pass && (R.fbdata.pass || fb_aliasing()) && !common) {
         fbad = 1;
-        for (b = 0; b < 10; b++) if (R.fb_alias_x[b] > 16 || R.fb_alias_y[b] > 16) al = 1;
-        if (al) D("Frame buffer address fault (aliasing): MA lines, RAS/CAS and\n     their series resistors (RP17/RP18 on a Monster 3D).\n");
+        if (fb_aliasing())
+            D("Frame buffer address fault: cells hold the data of other cells (aliasing,\n"
+              "     see the bit list in section 4). An address or select line of the\n"
+              "     frame buffer memory has no effect: MA lines, RAS/CAS and their series\n"
+              "     resistors (RP17/RP18 on a Monster 3D), the FBI's address pins.\n"
+              "     Every data bit looks wrong then; the data lines are not the problem.\n");
         else D("Frame buffer cell errors without a clear line pattern: weak DRAM or noise.\n");
     }
     if (R.fbirender.ran && !R.fbirender.pass && !fbad) {
@@ -1121,8 +1195,8 @@ void verdict(void)
 
     /* TMU */
     if (R.tmuresp.ran && !R.tmuresp.pass) {
-        D("The TMU does not deliver pixels to the FBI (%d timeouts, %d pixels untouched).\n"
-          "     Check in this order: TMU clock pin 186 (16 MHz while MOJO2 runs,\n"
+        D("The TMU does not deliver pixels to the FBI (%d timeouts, %d pixels\n"
+          "     untouched). Check in this order: TMU clock pin 186 (16 MHz while MOJO2 runs,\n"
           "     scope menu 'clock idle'), TMU reset pin 208, all TMU VCC pins\n"
           "     (15 27 31 43 58 73 78 96 109 116 128 140 143 153 163 173 183 187 203)\n"
           "     and GND, then the FT bus (FBI -> TMU commands) and the TF FIFO\n"
@@ -1292,6 +1366,12 @@ void verdict(void)
               "     decoupling capacitors, clock signal quality, cracked or corroded\n"
               "     joints. Try freeze spray / hot air on suspects with menu 8.\n", fl);
     }
+    if (!n && tests_failed())
+        D("Some tests failed, but not in a pattern MOJO2 knows: see SUMMARY and the\n"
+          "     sections of those tests.\n");
+    if (!n && test_names(1))
+        D("No test failed, but not every test was run to the end (SUMMARY: [ -- ]).\n"
+          "     Run all tests (A) for a complete picture.\n");
     if (!n) {
         D("All tests passed. If games still fail: menu V shows test patterns on the\n"
           "     monitor (DAC, video output, pass-through cable) and the TMU picture.\n");
@@ -1301,24 +1381,93 @@ void verdict(void)
 #undef D
 }
 
+static char g_simsec[4];         /* /SIM:hang:<section> */
+
 /* ===================================================================== */
+/* Every test is started through run_test(). Its results are cleared first:
+   a test that ends early must not keep the PASS of an earlier run. */
+typedef struct { char key; const char *sec, *name; void (*fn)(void); TR *t[4]; } Test;
+static const Test g_tests[] = {
+    { '1', "3", "DAC bus", t_dacbus, { &R.dacbus } },
+    { 'P', "3b", "PCI lines", t_pcibus, { &R.pcibus } },
+    { '2', "4", "frame buffer", t_fb, { &R.fbdata, &R.fbaddr } },
+    { 'W', "4b", "write path", t_wpath, { &R.wpath } },
+    { 'O', "4c", "read path", t_rpath, { &R.rpath } },
+    { 'F', "4d", "whole frame buffer", t_fbfull, { &R.fbfull } },
+    { '3', "5", "FBI rendering", t_fbi_render, { &R.fbirender } },
+    { '4', "6", "TMU link", t_tmu_link, { &R.tmuresp, &R.tmuconst, &R.tmucfg } },
+    { '5', "7", "texture memory", t_tex, { &R.texsize, &R.texdata, &R.texaddr, &R.texgood } },
+    { '6', "8", "TF bus", t_tf_bus, { &R.tf } },
+    { '7', "9", "delay sweep", t_sweep_delays, { &R.ftsweep } },
+    { '8', "10", "clock sweep", t_clock_sweep, { &R.clk } },
+};
+#define NTESTS ((int)(sizeof(g_tests) / sizeof(g_tests[0])))
+
+static void hung_report(int kind, const char *sec, const char *name)
+{
+    g_scan = 0;
+    log_sync(0);
+    R.hung = kind; R.hung_sec = sec; R.hung_name = name; R.hung_stat = g_last_status;
+    out("\n");
+    if (kind == HANG_DEAD)
+        res(0, "THE CARD STOPPED ANSWERING: it stays busy, also after a reset.\n         ");
+    else
+        res(0, "THE CARD HANGS AGAIN AND AGAIN: %.0f s spent waiting for it.\n         ", g_waited);
+    print_status(g_last_status);
+    out("         MOJO2 stops testing here.\n");
+}
+
+static void run_test(const Test *t)
+{
+    static Results before;
+    int i, kind;
+    for (i = 0; i < 4 && t->t[i]; i++) t->t[i]->ran = t->t[i]->pass = 0;
+    if (!R.init.pass || g_dead) { t->fn(); return; }           /* says "skipped" */
+    before = R;
+    g_scan = g_step = 0;
+    g_need_tmu = atoi(t->sec) >= 6;
+    if (opt.sim == SIM_HANG && !g_simhang && !strcmp(t->sec, g_simsec)) g_simhang = 1;
+    kind = setjmp(g_guard_jmp);
+    if (!kind) {
+        g_guard = 1;
+        t->fn();
+        g_guard = 0;
+        g_need_tmu = 1;                         /* menus V and S */
+        return;
+    }
+    /* hang_stop() got us here from the middle of the test: whatever it had
+       measured on a card that does not answer is worth nothing */
+    R = before;
+    hung_report(kind, t->sec, t->name);
+}
+
+/* the card hung in an earlier test: try once more with a full 3dfx init */
+static void revive(void)
+{
+    if (!g_dead) return;
+    out("  The card had stopped answering. Trying 3dfx's init again...\n");
+    g_dead = 0;
+    if (hw_reinit() && idle_to(0.25)) { R.hung = 0; out("  It answers again.\n"); return; }
+    g_dead = 1;
+    out("  No change: switch the PC off and on (a reset is not enough).\n");
+}
+
+/* the results after sections 1 and 2: "Run all" starts from them, so a second
+   run in one session cannot show anything of the first */
+static Results g_r0;
+static void revive(void);
+
 void run_all(void)
 {
     clock_t t0 = clock();
+    int i;
+    R = g_r0;
     g_timeouts = 0;
     g_timeout_reported = 0;
-    t_dacbus();
-    t_pcibus();
-    t_fb();
-    t_wpath();
-    t_rpath();
-    t_fbfull();
-    t_fbi_render();
-    t_tmu_link();
-    t_tex();
-    t_tf_bus();
-    t_sweep_delays();
-    t_clock_sweep();
+    g_waited = 0;
+    revive();
+    if (g_dead) { R.hung = HANG_DEAD; R.hung_sec = "2"; R.hung_name = "init"; R.hung_stat = rdstat(); }
+    for (i = 0; i < NTESTS; i++) run_test(&g_tests[i]);
     t_pci_after();
     verdict();
     result_page((long)((clock() - t0) / CLOCKS_PER_SEC));
@@ -1431,7 +1580,7 @@ static void vlabel(const char *title, int idx, int n)
     sprintf(buf, "MOJO2  %d/%d  %s", idx, n, title);
     vtext(6, 4, 2, 0xFFFF, 0x0000, buf);
     vrect(0, VH - 14, VW, 14, 0x0000);
-    sprintf(buf, "SPC NEXT 1-7 ESC | 16BPP %dMHZ  I VIN%d  O VOUT%d  F FILT %s  Q MEMFIFO %s",
+    sprintf(buf, "SPC NEXT 1-7 ESC - 16BPP %dMHZ  I VIN%d  O VOUT%d  F FILT %s  Q MEMFIFO %s",
             g_grxclk, vs_vin, vs_vout, vs_filt ? "ON" : "OFF", vs_mfifo ? "ON" : "OFF");
     vtext(6, VH - 12, 1, 0xFFE0, 0x0000, buf);
 }
@@ -1982,25 +2131,45 @@ static void after_test(void)
     wait_key();
 }
 
-static void parse_sim(const char *s)
+/* 1 = understood. A mistyped name used to run a real test without a word. */
+static int parse_sim(const char *s)
 {
-    static const struct { const char *n; int id; } t[] = {
-        { "tmudead", SIM_TMUDEAD }, { "tfbit", SIM_TFBIT }, { "ftbit", SIM_FTBIT },
-        { "texlane", SIM_TEXLANE }, { "texaddr", SIM_TEXADDR }, { "fblane", SIM_FBLANE },
-        { "fbaddr", SIM_FBADDR }, { "cfgnoise", SIM_CFGNOISE }, { "bridge", SIM_BRIDGE }, { "fbstuck", SIM_FBSTUCK }, { "lanebridge", SIM_LANEBRIDGE },
-        { "pciwr", SIM_PCIWR }, { "fbiwr", SIM_FBIWR }, { "dqleak", SIM_DQLEAK }, { "rdpath", SIM_RDPATH },
-        { "dqdet", SIM_DQDET }, { "texshort", SIM_TEXSHORT } };
-    char name[20];
-    int i, a = 0, b = 0, c2 = 0;
-    for (i = 0; s[i] && s[i] != ':' && i < 19; i++) name[i] = s[i];
-    name[i] = 0;
-    if (s[i] == ':') {
-        a = atoi(s + i + 1);
-        s = strchr(s + i + 1, ':');
-        if (s) { b = atoi(s + 1); s = strchr(s + 1, ':'); if (s) c2 = atoi(s + 1); }
-    }
+    /* np parameters, each 0 .. max (texaddr from 17 on) */
+    static const struct { const char *n; int id, np, max[3]; } t[] = {
+        { "tmudead", SIM_TMUDEAD, 0 }, { "cfgnoise", SIM_CFGNOISE, 0 },
+        { "tfbit", SIM_TFBIT, 1, { 15 } }, { "ftbit", SIM_FTBIT, 1, { 31 } },
+        { "texlane", SIM_TEXLANE, 2, { 3, 15 } }, { "texaddr", SIM_TEXADDR, 1, { 20 } },
+        { "texshort", SIM_TEXSHORT, 3, { 3, 15, 15 } },
+        { "fblane", SIM_FBLANE, 2, { 3, 15 } }, { "fbaddr", SIM_FBADDR, 1, { 9 } },
+        { "bridge", SIM_BRIDGE, 2, { 31, 31 } }, { "fbstuck", SIM_FBSTUCK, 1, { 15 } },
+        { "lanebridge", SIM_LANEBRIDGE, 3, { 3, 7, 15 } }, { "pciwr", SIM_PCIWR, 1, { 31 } },
+        { "fbiwr", SIM_FBIWR, 3, { 31, 31, 2 } }, { "rdpath", SIM_RDPATH, 2, { 31, 31 } },
+        { "dqleak", SIM_DQLEAK, 3, { 15, 15, 15 } }, { "dqdet", SIM_DQDET, 3, { 15, 15, 15 } },
+        { "hang", SIM_HANG, 1, { 10 } } };
+    int v[3] = { 0, 0, 0 }, i, n = 0, len = (int)strcspn(s, ":");
+    const char *p = s + len;
     for (i = 0; i < (int)(sizeof(t) / sizeof(t[0])); i++)
-        if (!stricmp(name, t[i].n)) { opt.sim = t[i].id; opt.simA = a; opt.simB = b; opt.simC = c2; }
+        if ((int)strlen(t[i].n) == len && !strnicmp(s, t[i].n, len)) break;
+    if (i == (int)(sizeof(t) / sizeof(t[0]))) return 0;
+    if (t[i].id == SIM_HANG) {                  /* a section name: 4, 4b ... 10 */
+        int k;
+        if (*p != ':') return 0;
+        for (k = 0; k < NTESTS && stricmp(g_tests[k].sec, p + 1); k++) ;
+        if (k == NTESTS || atoi(p + 1) < 4) return 0;
+        strcpy(g_simsec, g_tests[k].sec);
+        v[0] = atoi(p + 1);
+    } else {
+        while (*p == ':') {
+            char *e;
+            long x = strtol(p + 1, &e, 10);
+            if (n >= t[i].np || e == p + 1 || x < 0 || x > t[i].max[n]) return 0;
+            v[n++] = (int)x;
+            p = e;
+        }
+        if (*p || n != t[i].np || (t[i].id == SIM_TEXADDR && v[0] < 17)) return 0;
+    }
+    opt.sim = t[i].id; opt.simA = v[0]; opt.simB = v[1]; opt.simC = v[2];
+    return 1;
 }
 
 static void usage(void)
@@ -2021,7 +2190,7 @@ static void usage(void)
            "     bridge:<ad>:<ad>, fbstuck:<bit>, lanebridge:<l>:<l>:<bit>, pciwr:<ad>,\n"
            "     fbiwr:<ad>:<ad>:<0 lfb+tex|1 16-bit only|2 all fifo>,\n"
            "     dqleak:<lanemask>:<bit>:<bit>, dqdet:<lanemask>:<bit>:<bit>,\n"
-           "     rdpath:<ad>:<ad>\n\n"
+           "     rdpath:<ad>:<ad>, hang:<section 4-10> (the card stops answering)\n\n"
            "Run from plain DOS (no EMM386, no Windows). MOJO2.EXE needs no other file.\n");
 }
 
@@ -2051,15 +2220,31 @@ int main(int argc, char **argv)
     int i;
     memset(&opt, 0, sizeof(opt));
     memset(&R, 0, sizeof(R));
+    /* -1 = no bridge found. With 0 the reports of the frame buffer and texture
+       tests "agreed" on bit 0 before either had run (menu P, then R). */
+    R.pci_ka = R.pci_jb = R.fb_ka = R.fb_jb = R.tx_ka = R.tx_jb = R.wp_ka = R.wp_jb = -1;
     for (i = 1; i < argc; i++) {
         if (!stricmp(argv[i], "/AUTO")) opt.autorun = 1;
         else if (!stricmp(argv[i], "/LONG")) opt.longmode = 1;
         else if (!stricmp(argv[i], "/V")) opt.verbose = 1;
         else if (!stricmp(argv[i], "/TRACE")) opt.trace = 1;
         else if (!stricmp(argv[i], "/NOBANK")) opt.nobank = 1;
-        else if (!strnicmp(argv[i], "/SIM:", 5)) parse_sim(argv[i] + 5);
+        else if (!strnicmp(argv[i], "/SIM:", 5) && parse_sim(argv[i] + 5)) ;
+        else if (!strnicmp(argv[i], "/SIM", 4)) {
+            usage();
+            printf("\n%s: no such simulated fault, or a number is missing or too big.\n"
+                   "The list is above. Nothing was tested.\n", argv[i]);
+            return 2;
+        }
         else { usage(); return 0; }
     }
+    /* Ctrl-C and Ctrl-Break ended MOJO2 on the spot, at the next DOS call:
+       no hw_close(), and in menu V the monitor stayed switched to the Voodoo
+       with the DOS prompt behind it. ESC is the key that stops things. */
+    signal(SIGINT, SIG_IGN);
+#ifdef SIGBREAK
+    signal(SIGBREAK, SIG_IGN);
+#endif
     con_init();
     cfg_load();
     log_open("MOJO2.LOG");
@@ -2068,12 +2253,15 @@ int main(int argc, char **argv)
     if (!opt.autorun) notice_3dfx();
     if (opt.sim) outa(A_FAIL, "*** SIMULATED FAULT %d (%d,%d) - results are NOT real ***\n", opt.sim, opt.simA, opt.simB);
     t_pci();
-    t_init_info();
+    i = setjmp(g_guard_jmp);
+    if (!i) t_init_info();
+    else hung_report(i, "2", "init");
+    g_r0 = R;
     if (opt.autorun) {
         run_all();
         hw_close();
         log_close();
-        return (R.tmucfg.pass && R.fbaddr.pass && R.texaddr.pass) ? 0 : 1;
+        return (R.tmucfg.pass && R.fbaddr.pass && R.texaddr.pass && !R.hung) ? 0 : 1;
     }
     out("\n  -- press a key for the menu --");
     wait_key();
@@ -2084,25 +2272,18 @@ int main(int argc, char **argv)
         if (k >= 'a' && k <= 'z') k -= 32;
         if (k == 'Q' || k == 27) break;
         con_cls(A_NORM);
+        for (i = 0; i < NTESTS && g_tests[i].key != k; i++) ;
+        if (i < NTESTS) { g_waited = 0; revive(); run_test(&g_tests[i]); after_test(); continue; }
+        if (k == 'V' || k == 'S') revive();
         switch (k) {
         case 'A': run_all(); after_test(); break;
-        case '1': t_dacbus(); after_test(); break;
-        case 'P': t_pcibus(); after_test(); break;
-        case '2': t_fb(); after_test(); break;
-        case 'W': t_wpath(); after_test(); break;
-        case 'O': t_rpath(); after_test(); break;
-        case 'F': t_fbfull(); after_test(); break;
         case 'C': replaced_menu(); break;
-        case '3': t_fbi_render(); after_test(); break;
-        case '4': t_tmu_link(); after_test(); break;
-        case '5': t_tex(); after_test(); break;
-        case '6': t_tf_bus(); after_test(); break;
-        case '7': t_sweep_delays(); after_test(); break;
-        case '8': t_clock_sweep(); after_test(); break;
         case 'V': visual_menu(); break;
         case 'S': scope_menu(); break;
         case 'R': t_pci_after(); verdict(); result_page(-1); after_test(); break;
-        case 'L': if (logf) fflush(logf); pager("MOJO2.LOG"); break;
+        /* the viewer opens the log a second time: commit it first, or DOS shows
+           the file only as long as it was at the last commit (see log_sync) */
+        case 'L': log_sync(g_logsync); pager("MOJO2.LOG"); break;
         case 'M': opt.longmode = !opt.longmode; break;
         case 'D': opt.verbose = !opt.verbose; break;
         case 'T': opt.trace = !opt.trace; break;

@@ -6,7 +6,7 @@ human sent. The human usually has a multimeter and a soldering iron.
 Both cards repaired with MOJO2 so far needed nothing else to find the
 fault: suggest an oscilloscope only when they say they have one.
 Plain ASCII, 8.3 file name, so it can be read on the DOS machine itself.
-Covers MOJO2 2.14. Keep it in sync with README.MD / README.TXT.
+Covers MOJO2 2.15. Keep it in sync with README.MD / README.TXT.
 
 0. GROUND RULES
 ---------------
@@ -34,10 +34,21 @@ Covers MOJO2 2.14. Keep it in sync with README.MD / README.TXT.
 ----------------
   MOJO2 /AUTO         run everything (~30 s), write MOJO2.LOG, exit
                       exit code 0 = TMU config + FB + texture passed
+                      and the card did not hang; 1 = not; 2 = bad /SIM
   MOJO2 /AUTO /LONG   4 memory passes instead of 2
   MOJO2               interactive menu (needs a human at the keyboard)
   MOJO2 /AUTO /SIM:fblane:1:7   simulated fault - results are NOT real
 Logs: MOJO2.LOG (everything), M2INIT.LOG (3dfx init messages).
+[ -- ] = not run, or stopped with ESC before an error was found (2.15).
+It says nothing about the card. RESULT lists those tests ("Not run:").
+"STOPPED in section N ... the card hung" (2.15): the chip stayed busy after
+three resets, MOJO2 ended the run there. The results of the sections before
+it are good, the hung section and everything after it is [ -- ]. FBI busy =
+FBI clock, supply, joints, or a frame buffer DRAM holding the bus. Only the
+TMU busy = TMU clock (186), reset (208), supply, FT/TF bus. Ask the human
+to switch the PC off and on before the next run, and to run it cold and
+warm: a hang that comes earlier when warm points at heat. Up to 2.14 the
+same card cost minutes and ended in a diagnosis made from garbage.
 Chip names come from MOJO2.CFG. CARD=refboard (3Dfx reference board
 600-0012-04, wiring traced) or CARD=monster3d (assumed, names marked
 "?"): menu C, key W. Section 2 of the log says which card is set. ASK
@@ -317,6 +328,8 @@ TMU: clock pin 186, reset pin 208. TMU VCC pins: 15 27 31 43 58 73 78
 3dfx env vars: SST_FT_CLK_DEL=x / SST_TF0_CLK_DEL=y (FT/TF delays, hex),
   SST_SLOWPCIWR=1 (PCI write wait state), SST_VIDEO_24BPP=0
   (16-bit video), SST_FBIMEM_SIZE=2 (skip FB sizing), SST_INITDEBUG=1.
+  A VOODOO.INI is not read by MOJO2 (since 2.15), but by some DOS Glide
+  games (current directory, PATH): MOJO2 passes, games fail -> look for one.
 SST-1 address map: registers at BAR0, LFB at +0x400000 (2048 bytes per
   line), texture memory at +0x800000.
 

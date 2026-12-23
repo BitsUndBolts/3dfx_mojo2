@@ -12,6 +12,7 @@
 
 #undef FX_DLL_ENABLE
 #include <stdio.h>
+#include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
@@ -23,7 +24,7 @@
 #include <sst1vid.h>
 #include <sst1init.h>
 
-#define MOJO2_VERSION "2.14"
+#define MOJO2_VERSION "2.15"
 #define XY_ONE (1 << SST_XY_FRACBITS)
 #define ST_ONE (1L << SST_ST_FRACBITS)
 
@@ -110,8 +111,10 @@ enum {
     SIM_DQDET,       /* like dqleak, but decided by the data: bit simB
                         follows bit simC when they differ and at least 7
                         of the other 14 bits are 1 (same value, same result) */
-    SIM_TEXSHORT     /* 2.10: texture DRAM bank simA: I/O simB and I/O simC
+    SIM_TEXSHORT,    /* 2.10: texture DRAM bank simA: I/O simB and I/O simC
                         shorted, 1 wins (stored as the OR of both)        */
+    SIM_HANG         /* 2.15: the FBI stays busy for good from the middle of
+                        section simA on                                   */
 };
 
 /* which write path a CPU write takes (for the fault simulation) */
@@ -132,7 +135,17 @@ extern int g_video_on;
 extern int g_wrws;
 extern FxU32 g_pre[6];         /* fbiInit0-4 + status before our init */
 extern int g_lfb_rbuf;
-extern FxU32 sst1HangCount, sst1HangStatus, sst1IdleLimit;
+extern FxU32 sst1HangCount, sst1HangStatus, sst1IdleLimit, sst1HangRun;
+extern void (*sst1HangHook)(void);
+/* a card that hangs (hw.c, run_test() in mojo2.c) */
+enum { HANG_DEAD = 1,          /* stays busy, also after resets            */
+       HANG_SLOW };            /* answers again after resets, but hangs on and on */
+extern int g_dead, g_scan, g_guard, g_step, g_need_tmu, g_simhang;
+extern double g_waited;
+extern jmp_buf g_guard_jmp, g_step_jmp;
+int   card_alive(void);              /* reset, then: is the chip idle?      */
+void  scan_end(void);                /* g_scan-- and check the card          */
+void  must_be_alive(void);           /* not alive: the test ends here        */
 
 FxU32 pci_rd(int bus, int dev, int fn, int reg);
 void  pci_wr(int bus, int dev, int fn, int reg, FxU32 v);
@@ -189,7 +202,7 @@ int   read_color8(int x, int y, FxU32 *rgb, FxU16 px[16]);
 
 /* ---------------- results (tests.c) ---------------- */
 typedef struct {
-    int ran, pass;
+    int ran, pass;                             /* ran = 0: not run / stopped early */
 } TR;
 
 typedef struct {
@@ -294,6 +307,10 @@ typedef struct {
     FxU16 fm_xor[4], fm_reg_x[8][4];           /* wrong bits per lane, per region */
     unsigned long fm_alias_buf, fm_alias_x[10], fm_alias_y[10];
     int dac_pll_ok;                            /* ICS PLL defaults (-1 n/a)       */
+    int pci_nobar;                             /* BAR0 = 0: no address from the BIOS */
+    int hung;                                  /* HANG_*: MOJO2 stopped testing  */
+    const char *hung_sec, *hung_name;          /* where                          */
+    FxU32 hung_stat;                           /* status register at that moment */
 } Results;
 
 /* per AD line: where does a CPU write lose this bit? */
@@ -301,8 +318,10 @@ enum { WPL_NONE = 0, WPL_AD, WPL_PACK16, WPL_STORED, WPL_PCI, WPL_UNCLEAR };
 /* overall write path verdict */
 enum { WPC_NONE = 0, WPC_PCI, WPC_FIFO, WPC_LFBPATH, WPC_PACK16, WPC_MEMSIDE_FBI,
        WPC_MEMSIDE_DRAM, WPC_UNCLEAR,
-       WPC_WHOLEBUS };   /* 2.7: (nearly) every memory bit fails: no line to follow */
+       WPC_WHOLEBUS,     /* 2.7: (nearly) every memory bit fails: no line to follow */
+       WPC_ALIAS };      /* cells hold other cells' data (section 4): the same       */
 int  fb_wholebus(void);                         /* 48+ of 64 FB data bits fail      */
+int  fb_alias_fault(void);                      /* section 4 found aliasing          */
 /* clock sweep verdict */
 enum { CLK_OK = 0, CLK_SPEED, CLK_DELAY, CLK_FBMEM, CLK_LOW, CLK_MIXED };
 /* read path (4c): where does a failing bit go wrong? */
@@ -366,6 +385,7 @@ int  wp_line_text(int ad, char *buf);
 int  pt_ramp_major(void);
 unsigned long pt_ratio(void);
 void run_all(void);
+int  tests_failed(void);                        /* how many tests ran and failed   */
 
 /* visual + scope (mojo2.c / vis.c) */
 void visual_menu(void);

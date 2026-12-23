@@ -22,6 +22,8 @@
 /*
 ** MODIFIED FOR MOJO2, 22 December 2026 (Bits und Bolts):
 ** sst1InitShutdown() closes the PCI library last instead of first.
+** MODIFIED FOR MOJO2, 23 December 2026 (Bits und Bolts):
+** sst1InitMapBoard() no longer looks for a "voodoo.ini" file.
 */
 
 /*
@@ -161,8 +163,8 @@ FX_EXPORT FxU32 * FX_CSTYLE sst1InitMapBoard(FxU32 BoardNumber)
     FxU32 n, j;
 
     if(firstTime) {
-        /* Find "voodoo.ini" file if it exists... */
-        sst1InitUseVoodooFile = sst1InitVoodooFile();
+        /* MOJO2: "voodoo.ini" is never looked for (see the header) */
+        sst1InitUseVoodooFile = FXFALSE;
 
         if(!(boardsInSystem = sst1InitNumBoardsInSystem()))
             return(NULL);

@@ -21,6 +21,81 @@ static FxU32 g_fbz_extra = 0;
 FxU32 g_tex_fbz = 0;      /* extra fbzMode bits for textured rects (dither) */
 static double g_tmo = 1.0;
 
+/* ---- a card that hangs ----
+   A good card is through all tests in 15 to 30 s, and no single wait takes
+   more than 0.03 s. Up to 2.14 MOJO2 sat out every wait of every test on a
+   chip that had stopped for good: minutes, and then a diagnosis made from
+   what a dead chip returns.
+   Rule: once a reset does not bring the chip back, NOTHING more is written
+   to it by the test that is running. Drawing commands, texels or a new clock
+   delay sent to a chip that does not take them freeze the whole PC (PCI bus
+   hang, seen on a real card while this was written).
+   - run_test() (mojo2.c) sets g_guard. Still busy after three resets, or
+     more than HANG_LIMIT seconds lost in waits: hang_stop() leaves the test.
+   - The delay and clock sweeps (g_scan > 0) try settings that cannot work.
+     Each try sets g_step; a reset that fails ends that try only, and the
+     sweep goes back to working delays before it looks again. */
+#define HANG_LIMIT 15.0
+int g_dead = 0;               /* 1 = the card stopped answering            */
+int g_scan = 0;
+double g_waited = 0;          /* seconds lost in waits that timed out      */
+jmp_buf g_guard_jmp, g_step_jmp;
+int g_guard = 0, g_step = 0;
+int g_need_tmu = 0;           /* sections 6-10: a busy TMU counts too      */
+static int g_tmu_stuck = 0;   /* the TMU never goes idle, the FBI does     */
+
+static void hang_stop(int kind)
+{
+    if (!g_guard) return;
+    g_guard = g_step = 0;
+    g_dead = 1;
+    longjmp(g_guard_jmp, kind);
+}
+
+/* reset, then: is the chip idle? */
+int card_alive(void)
+{
+    FxU32 st = g_last_status;
+    recover();
+    if (idle_to(0.1)) { g_last_status = st; return 1; }
+    if (!g_need_tmu && (g_last_status & (SST_FBI_BUSY | SST_TMU_BUSY)) == SST_TMU_BUSY) {
+        g_tmu_stuck = 1;      /* sections 3-5 do not need the TMU          */
+        return 1;
+    }
+    return 0;
+}
+
+/* only at delays and a clock that work */
+void must_be_alive(void)
+{
+    if (!card_alive() && !card_alive() && !card_alive()) hang_stop(HANG_DEAD);
+}
+
+/* a wait has timed out: reset, and leave when that does not help */
+static void after_timeout(void)
+{
+    if (g_step) {
+        if (card_alive()) return;
+        g_step = 0;
+        longjmp(g_step_jmp, 1);
+    }
+    must_be_alive();
+    if (!g_scan && g_waited > HANG_LIMIT) hang_stop(HANG_SLOW);
+}
+
+/* called by 3dfx's idle loops (sst1/util.c) after each one that gave up */
+static void idle_hook(void)
+{
+    if (g_guard) after_timeout();
+}
+
+/* after a delay sweep, back at working delays: did the card survive it? */
+void scan_end(void)
+{
+    if (--g_scan > 0) return;
+    must_be_alive();
+}
+
 /* ---------------- PCI config mechanism #1 ---------------- */
 FxU32 pci_rd(int bus, int dev, int fn, int reg)
 {
@@ -111,9 +186,16 @@ int pci_find_3dfx(void)
 }
 
 /* ---------------- status / idle ---------------- */
+int g_simhang = 0;             /* /SIM:hang: run_test() has reached that section */
+
 FxU32 rdstat(void)
 {
-    return sst1InitReturnStatus(sstbase);
+    FxU32 s = sst1InitReturnStatus(sstbase);
+    if (g_simhang) {
+        if (g_simhang < 20) g_simhang++;             /* a while into the test */
+        else s |= SST_BUSY | SST_FBI_BUSY;
+    }
+    return s;
 }
 
 void print_status(FxU32 s)
@@ -129,15 +211,17 @@ int idle_to(double seconds)
     clock_t t0 = clock();
     int cntr = 0;
     unsigned long loops = 0;
-    FxU32 s = 0;
+    FxU32 s = 0, busy = g_tmu_stuck && !g_need_tmu ? SST_FBI_BUSY : SST_BUSY;
+    if (g_dead) return 0;
     ISET(sst->nopCMD, 0x0);
     for (;;) {
         s = rdstat();
-        if (!(s & SST_BUSY)) { if (++cntr >= 3) break; }
+        if (!(s & busy)) { if (++cntr >= 3) break; }
         else cntr = 0;
         if ((++loops & 0xFF) == 0 &&
             (double)(clock() - t0) / CLOCKS_PER_SEC > seconds) {
             g_last_status = s;
+            if (!g_scan) g_waited += seconds;
             return 0;
         }
     }
@@ -145,18 +229,24 @@ int idle_to(double seconds)
     return 1;
 }
 
+/* waits get shorter with every timeout: 1 s, 0.25, 0.2, 0.15, then 0.1 s */
+static void shorter_waits(void) { g_tmo = g_tmo > 0.9 ? 0.25 : g_tmo > 0.16 ? g_tmo - 0.05 : 0.1; }
+
 int fifo_wait(int entries)
 {
     clock_t t0 = clock();
     unsigned long loops = 0;
-    if (g_fifo_stuck) return 0;
+    double tmo = g_scan ? 0.1 : g_tmo;
+    if (g_fifo_stuck || g_dead) return 0;
     for (;;) {
         FxU32 s = rdstat();
         if ((int)(s & SST_FIFOLEVEL) >= entries) return 1;
         if ((++loops & 0xFF) == 0 &&
-            (double)(clock() - t0) / CLOCKS_PER_SEC > 1.0) {
+            (double)(clock() - t0) / CLOCKS_PER_SEC > tmo) {
             g_last_status = s;
-            g_fifo_stuck = 1;
+            if (!g_scan) { g_waited += tmo; shorter_waits(); }
+            after_timeout();            /* empties the FIFO: the caller may not look */
+            g_fifo_stuck = 1;           /* "texture writes stall" */
             return 0;
         }
     }
@@ -189,13 +279,15 @@ void recover(void)
     ISET(SST_TREX(sst, 0)->trexInit1, g_tmuInit1);
     stall(16);
     g_fifo_stuck = 0;
+    if (sst1HangRun > 2) sst1HangRun = 2;     /* waits of a useful length again */
 }
 
 int wait_render(const char *what)
 {
-    if (idle_to(g_tmo)) return 1;
+    if (g_dead) return 0;
+    if (idle_to(g_scan ? 0.1 : g_tmo)) return 1;
     g_timeouts++;
-    g_tmo = 0.25;
+    if (!g_scan) shorter_waits();
     if (!g_timeout_reported) {
         warnl("%s: pipeline did not go idle\n         ", what);
         print_status(g_last_status);
@@ -204,7 +296,7 @@ int wait_render(const char *what)
         out("         (further timeouts are only counted; pipeline is reset after each)\n");
         g_timeout_reported = 1;
     }
-    recover();
+    after_timeout();
     return 0;
 }
 
@@ -228,6 +320,7 @@ int hw_open(void)
     g_pre[2] = IGET(sst->fbiInit2); g_pre[3] = IGET(sst->fbiInit3);
     g_pre[4] = IGET(sst->fbiInit4); g_pre[5] = IGET(sst->status);
     sst1HangCount = 0;
+    sst1HangHook = idle_hook;
     ok = sst1InitRegisters(sstbase);
     if (sst1CurrentBoard) {
         if (sst1CurrentBoard->tmuInit0[0] != 0xdead) g_tmuInit0 = sst1CurrentBoard->tmuInit0[0];
@@ -243,6 +336,7 @@ int hw_reinit(void)
 {
     int ok;
     if (!sstbase) return 0;
+    g_tmu_stuck = 0;
     if (g_video_on) {
         sst1InitVgaPassCtrl(sstbase, 1);
         g_video_on = 0;

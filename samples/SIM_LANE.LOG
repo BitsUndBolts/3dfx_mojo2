@@ -1,8 +1,10 @@
-MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 4 (2,9) - results are NOT real ***
 
 == 1  PCI bus ================================================================
-  bus 0 dev  0: 121A:0001  Voodoo Graphics (SST-1)  <- supported
+  devices answering (bus:dev  vendor:device  class):
+    0:00  121a:0001  040000 multimedia  Voodoo Graphics (SST-1)  <- supported
+    0:01  5333:8811  030000 display
   Voodoo at bus 0 dev 0   id 0001121a  rev 2  class 040000
   command 0002  status 0080  latency 0  BAR0 d0000008  irq 000000ff
   initEnable(40) 00000000  busSnoop0(44) 00000000  busSnoop1(48) 00000000
@@ -16,14 +18,16 @@ MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   before init (left by the last program / power-on): status 0ffff03f
     fbiInit0..4 = 00000410 00201102 80000040 001e4000 00000001
     (video unit in reset = 3dfx shutdown state, DRAM refresh off)
+  chip names and pins: card not chosen (menu C, then W), so chips are named
+    by lane / bank
   FBI revision 2 (.5 micron)   FBI strap/config 0   DAC: ICS ICS5342
   VGA pass-through power-on bit clear, regulator flag 0
-  [PASS] board initialised (graphics clock 16 MHz, like mojo during detection)
+  [PASS] board initialised (graphics clock 16 MHz, as during detection)
   graphics clock readback: GCLK0 ff/ff = 7.0 MHz  GCLK1 79/79 = 8.2 MHz
     PLL ctrl ff -> memory clock from GCLK1
   [INFO] PLL registers read FF: not readable here (emulator) - ignored
   3dfx FBI memory sizing: 2 MB   SLI detect: 0
-  5 tries (like mojo): 4 MB x0  2 MB x5  1 MB x0  0 MB x0
+  5 tries: 4 MB x0  2 MB x5  1 MB x0  0 MB x0
   3dfx sizing pixels  (wrote -> read twice; 'word' = same 64-bit word)
    4 MB check (Z buffer, upper 2 MB):
     Z     (128,100) lane 0  dead -> ffff ffff  no     word **** ffff ffff ffff
@@ -35,10 +39,12 @@ MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     front ( 10, 10) lane 2  dead -> dead dead  ok     word 0000 0000 **** 0000
     front (100,200) lane 0  5a5a -> 5a5a 5a5a  ok     word **** 0000 0000 0000
   [PASS] 3dfx frame buffer sizing found 2 MB
+  3dfx texture memory sizing: 2 MB (section 7 tests every texel)
 
 == 3  DAC data bus (FBI <-> RAMDAC, D0-D7) ===================================
-  ICS5342 PLL registers: GCLK1 79  VCLK1 55  VCLK7 71
-  walking 1/0 via DAC address register: reads 0: ........  reads 1: ........
+  ICS5342 PLL registers: GCLK1 79  VCLK1 55  VCLK7 71  (defaults: reads work)
+  walking 1/0 via DAC address register:  reads 0: ........  reads 1: ........
+  walking 1/0 via DAC pixel read mask:    reads 0: ........  reads 1: ........
   [PASS] DAC data bus D0-D7 OK in both directions
 
 == 3b PCI data lines AD2-AD27 (FBI register, no memory involved) =============
@@ -70,20 +76,36 @@ MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   The same random data in three pixel formats: each format puts a PCI AD
   line on a different memory bit. Errors that follow the AD line = lost on
   the way IN; errors that stay on one memory bit = memory side.
-    path                                    wrong/tested  wrong bits per lane 0-3
+    path                                    wrong/tested  wrong bits, lane 0-3
     CPU 565, 2 pixels per write                 0/51200 
     CPU 555, 2 pixels per write                 0/51200 
     CPU 888, 1 pixel per write                  0/51200 
     FIFO register c1 -> 1-pixel fills           0/8192  
-    FBI-drawn bands, lanes differ               0/8192    (pixel centre 0)
+    FBI-drawn bands, lanes differ               0/8192    (centre 0)
   [PASS] every write path delivers the data unchanged
+
+== 4c Read path: stored wrong, or read back wrong? ===========================
+  Every other test reads back the same way (32-bit LFB reads, 565): bit b
+  of lanes 1+3 always returns on PCI AD(16+b). One random frame is written
+  ONCE, read 4 times, then read with the FBI's word swap / byte swizzle
+  (lfbMode bits 15/16), which bring each memory bit back on another AD line.
+-- the same frame read 4 times (forward, backward, forward, backward)
+    wrong pixels per read:  0  0  0  0   (of 51200)
+  [PASS] the frame reads back exactly, 4 times and through the FBI's read swap
+
+== 4d Frame buffer: every cell of ALL the memory (front, back, Z/aux) ========
+  3dfx sizing: 2 MB. 3 buffers of 676 KB (832 x 416) = 2028 of 2048 KB
+  (99.0%), written completely before anything is read back.
+    pass 1 (normal) done, errors so far 0
+    pass 2 (inverted) done, errors so far 0
+  [PASS] all 2 MB: every cell holds a unique value (99.0% of the memory)
 
 == 5  FBI rendering (TMU not involved) =======================================
   [PASS] fast fill (FBI writes a rectangle by itself)
   [PASS] flat triangles (triangle setup + rasteriser)
-  [INFO] pixel counters, 64-pixel right triangle: in +0  out +2016 (about 2080)
+  [INFO] pixel counters, 64-pixel triangle (about 2080): in +0  out +2016
   [PASS] Gouraud ramp (colour iterators): first 0000 last f81f
-  [PASS] dither table (mojo builds it before the TMU check): 0 duplicates
+  [PASS] dither table (needed to read the TMU): 0 duplicates
 
 == 6  TMU link: does the TMU answer, and what does it send? ==================
   The FBI pre-paints an area, then draws a triangle whose colour comes only
@@ -94,7 +116,7 @@ MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
       of 64 pixels: 64 correct, 0 untouched, 0 other   (pixel counter +496)
   [PASS] TMU answers and delivers pixels
   [PASS] TMU constant output all-0 / all-1 correct
--- TMU config readback, exactly like mojo (mojo prints 0xdead if it fails)
+-- TMU config readback, the way 3dfx's own code does it
     run 0 pixels: 0002 0002 0002 0002 0002 0002 0002 0002
                  0002 0002 0002 0002 0003 0002 0002 0002
     run 0: config = 0x000011  (TMU revision 1, 2nd TMU bit 0)
@@ -110,47 +132,58 @@ MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 == 7  Texture memory (TMU DRAM, 4 chips x 16 bit) ============================
   [PASS] 3dfx texture memory sizing: 2 MB
     texel alignment verified (pixel x shows texel s=x)
--- data lines: walking 1 / walking 0 per lane (lane = texel s mod 4)
-    lane  bits stuck/reading 0       bits stuck/reading 1      
-          RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB
-     0    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     1    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     2    ..... ...... .....  (0000)   ..... .1.... .....  (0200)
-     3    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-    (bit 15 left, '.' = good, '1' = wrong.  texture RAM at 0..38 KB)
+  [INFO] above 2 MB: 0/1024 texels right, 895 read as the lower 2 MB, the rest
+         garbage. Normal for a 2 MB card (nothing there); on a 4 MB card or
+         an add-on, the upper bank does not answer properly.
+-- data lines: walking 1 / walking 0 per texture DRAM bank
+    The TMU reads a 2x2 texel footprint in one go: bank = texel s odd + 2 x
+    t odd, one DRAM chip each (which physical chip: scope menu S -> 5).
+   bank                bits stuck/reading 0       bits stuck/reading 1      
+                       RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB
+   0 (s even, t even)  ..... ...... .....  (0000)   ..... ...... .....  (0000)
+   1 (s odd , t even)  ..... ...... .....  (0000)   ..... ...... .....  (0000)
+   2 (s even, t odd )  ..... ...... .....  (0000)   ..... .1.... .....  (0200)
+   3 (s odd , t odd )  ..... ...... .....  (0000)   ..... ...... .....  (0000)
+    (bit 15 left, '.' = good, '1' = wrong.  texture RAM at 0..76 KB)
   [FAIL] texture data bits wrong:
-    lane 2 only, bit(s) 9
-      -> TMU DRAM of lane 2: that chip's data pin(s),
-         trace, via or series resistor
+    bank 2 (s even, t odd) only, bit(s) 9
+      -> that texture DRAM's I/O pin(s), its trace to the TMU, a via or a
+         series resistor (one chip: the other banks hold these bits fine)
 -- texture drawn at x=0 and x=1: texel side or frame buffer side?
-    errors at x=0: 522, at x=1: 522 (of 4096 texels each)
-    lanes with errors   by texel lane (s mod 4): 4 -> 4   by screen lane: 4 -> 8
+    errors at x=0: 520, at x=1: 520 (of 4096 texels each)
+    with errors:  texture banks 4 -> 4   screen lanes (x mod 4) 5 -> A
     -> the errors move WITH the texture: the texels are stored wrong
        (texture write path: CPU data, FT bus, texture DRAM, TMU)
 -- address lines + every cell: unique value per texel over the full memory
-    addr 00000c (block  0 s=  6 t=  0) expect 55c7 got 57c7
-    addr 000014 (block  0 s= 10 t=  0) expect 6136 got 6336
-    addr 000024 (block  0 s= 18 t=  0) expect 58d5 got 5ad5
-    addr 00002c (block  0 s= 22 t=  0) expect 1947 got 1b47
-    addr 00004c (block  0 s= 38 t=  0) expect c168 got c368
-    addr 000064 (block  0 s= 50 t=  0) expect 68ab got 6aab
-    addr 000074 (block  0 s= 58 t=  0) expect 9ccf got 9ecf
-    addr 00007c (block  0 s= 62 t=  0) expect d94a got db4a
-    pass 1 (normal) done, errors so far 130971
+    addr 000200 (block  0 s=  0 t=  1) expect c084 got c284
+    addr 00020c (block  0 s=  6 t=  1) expect ec2d got ee2d
+    addr 000218 (block  0 s= 12 t=  1) expect 1878 got 1a78
+    addr 000220 (block  0 s= 16 t=  1) expect 84f4 got 86f4
+    addr 000224 (block  0 s= 18 t=  1) expect 949d got 969d
+    addr 000228 (block  0 s= 20 t=  1) expect 1916 got 1b16
+    addr 00022c (block  0 s= 22 t=  1) expect 4895 got 4a95
+    addr 000230 (block  0 s= 24 t=  1) expect 7963 got 7b63
+    pass 1 (normal) done, errors so far 130774
     pass 2 (inverted) done, errors so far 262144
   [FAIL] 262144 texel errors
-    wrong bits per lane (xor):  0000 0000 0200 0000
+    wrong bits per bank (xor):  0000 0000 0200 0000   (bank 0-3)
     -> errors follow the data-line faults above
 
 == 8  TMU -> FBI data (TF bus), 8 bit per channel ============================
   A 4x4 AI88 texel block is rendered with dithering on; the 16 pixels are
   summed to recover the full 8-bit value the TMU sent (3dfx's own trick).
   Colour = intensity I on R,G,B. Alpha is turned into colour by the FBI.
-    A=40 -> 41   <-
-    A=40 -> 41   <-
+    A=01 -> 02   <-
+    A=08 -> 0a   <-
+    A=20 -> 21   <-
+    A=01 -> 02   <-
+    A=08 -> 0a   <-
+    A=20 -> 21   <-
+    A=00 -> 02   <-
+    A=00 -> 02   <-
     colour bits reading 0: ........  reading 1: ........
-    alpha  bits reading 0: ........  reading 1: .......1
-    blocks that did not decode: 18 of 80
+    alpha  bits reading 0: .......1  reading 1: ......11
+    blocks that did not decode: 4 of 80
   [FAIL] TMU->FBI 8-bit data path has errors
 
 == 9  Link timing: FT and TF clock delay sweep (16 MHz) ======================
@@ -169,22 +202,15 @@ MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   MHz  FT/TF cfg  tex   fb FT window        TF window       margin retry
   (texture data already fails at 16 MHz: windows use the TMU config
    readback only)
-   16  8/F  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   25  9/9  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   30  9/9  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   33  9/9  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   36  9/9  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   38  9/9  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   40  9/9  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   43  8/8  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   45  7/7  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   46  7/7  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   48  6/6  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   49  6/6  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   50  5/5  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   52  5/5  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-   55  4/4  3/3  228    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 228
-  [FAIL] clock sweep fails at 16 25 30 33 36 38 40 43 45 46 48 49 50 52 55 MHz
+   16  8/F  3/3  249    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 249
+   25  9/9  3/3  249    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 249
+   30  9/9  3/3  249    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 249
+   33  9/9  3/3  249    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 249
+   36  9/9  3/3  249    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 249
+   50  5/5  3/3  249    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 249
+   52  5/5  3/3  249    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 249
+   55  4/4  3/3  249    0 0123456789ABCDEF 0123456789ABCDEF  ok  7/7 3/3 249
+  [FAIL] clock sweep fails at 16 25 30 33 36 50 52 55 MHz
     -> fails already at 16 MHz: a fault, not timing (see sections 4-8).
   (back to 16 MHz, 3dfx init defaults)
 
@@ -196,36 +222,37 @@ MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Frame buffer data lines                     [ PASS ]
   Frame buffer address lines + cells          [ PASS ]
   Write path map (4b: formats, FIFO, FBI)     [ PASS ]
+  Read path (4c: re-read, read swap)          [ PASS ]
+  Whole frame buffer, every cell (4d)         [ PASS ]
   FBI rendering + dither table                [ PASS ]
   TMU answers (delivers pixels)               [ PASS ]
   TMU constant output (TF all-0/all-1)        [ PASS ]
-  TMU config readback (mojo's 0xdead step)    [ PASS ]
+  TMU config readback                         [ PASS ]
   TMU memory sizing (3dfx)                    [ PASS ]
   Texture memory data lines                   [ FAIL ]
   Texture memory address lines + cells        [ FAIL ]
+  Texture cells via good FB bits (x=0+1)      [  --  ]
   TF bus 8-bit colour + alpha                 [ FAIL ]
   FT/TF delay sweep                           [ PASS ]
   Clock sweep 16-55 MHz                       [ FAIL ]
-  pipeline timeouts: 0   3dfx idle-loop timeouts: 0   (delay scans: 0, expected)
+  timeouts: pipeline 0, 3dfx idle loops 0, delay scans 0 (expected)
 
 == HEALTH ESTIMATE  (per part, from all findings) ============================
-  FBI 97%   TMU 98%   FB DRAM 99%   TEX DRAM 53%   board 53%   RAMDAC 98%
+  FBI 98%   TMU 98%   FB DRAM 99%   TEX DRAM 53%   board 53%   RAMDAC 98%
   (board = the weakest of PCI traces, FB bus, texture bus, FBI<->TMU link)
 
   Texture DRAM chips                       [#####.....]  53%  check
-      x4.0  texels wrong on single lanes
+      x4.0  texels wrong in single DRAM banks
       x3.0  shift test: the errors move with the texels
   Texture bus: TMU<->DRAM traces/joints    [#####.....]  53%  check
-      x4.0  texels wrong on single lanes
+      x4.0  texels wrong in single DRAM banks
       x3.0  shift test: the errors move with the texels
-  Clocks, power, decoupling                [##########]  95%  probably OK
-      (no test speaks for or against it: prior only)
-  FBI chip (500-0003)                      [##########]  97%  probably OK
-      /1.7  frame buffer works through the FBI
   RAMDAC + video output                    [##########]  98%  probably OK
       /2.5  DAC data bus D0-D7 OK both ways
   FBI<->TMU link (FT/TF traces, joints)    [##########]  98%  probably OK
       /3.3  TMU constants and config readback correct
+  FBI chip (500-0003)                      [##########]  98%  probably OK
+      /1.7  frame buffer works through the FBI
   TMU chip (500-0004)                      [##########]  98%  probably OK
       /3.3  TMU answers; constants and config readback correct
   FB bus: FBI<->DRAM traces/vias/joints    [##########]  98%  probably OK
@@ -236,30 +263,36 @@ MOJO2 2.4 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
       /2.9  AD2-AD27 carry data both ways (3b register test)
   Frame buffer DRAM chips                  [##########]  99%  probably OK
       /10.0 frame buffer: every data line and cell OK
+  Clocks, power, decoupling                [    --    ]        not tested
   xN = finding makes a fault there N times more likely, /N = N times less.
   Rule of thumb from the patterns (src/health.c), not repair statistics.
 
 == DIAGNOSIS =================================================================
-  1) Texture DRAM of lane 2 (or its data traces to the TMU): bits 0200 wrong.
-     Use scope menu 'TEX lane identify' to find which chip is lane 2.
+  1) Texture DRAM bank 2 (s even, t odd): bits 0200 wrong.
+     The chip, its joints or its data traces to the TMU. Which chip it is:
+     scope menu S -> 5 (scope) or S -> B (multimeter).
+     Pins of the wrong bits:
+       I/O9: bank-2 chip pin 32, TMU pin 82
+     Order of work: reflow these memory chip pins with fresh flux and run the
+     test again. No change: measure each line from the chip to the TMU.
 
 == MOST LIKELY CAUSE  (estimate from the error pattern) ======================
-  Because texture errors on one lane only:
-    50%  Solder joint / trace of texture DRAM lane 2
-    40%  Texture DRAM chip of lane 2
+  Because texture errors in one DRAM bank only:
+    50%  Solder joint / trace of bank-2 chip (texture DRAM, bank 2)
+    40%  The chip itself: bank-2 chip
     10%  TMU memory-side pin
   Most likely OK: PCI interface, RAMDAC bus, FBI core, TMU.
   (Percentages are MOJO2's rule-of-thumb weights for this pattern, not
    statistics from real repairs - yet.)
 
 == RESULT  (one screen; every detail is above in MOJO2.LOG) ==================
-  FBI 97%   TMU 98%   FB DRAM 99%   TEX DRAM 53%   board 53%   RAMDAC 98%
+  FBI 98%   TMU 98%   FB DRAM 99%   TEX DRAM 53%   board 53%   RAMDAC 98%
   Weakest: Texture DRAM chips                        53%  check
            Texture bus: TMU<->DRAM traces/joints     53%  check
   Failed: texture data, texture cells, TF bus, clock sweep
-  1) Texture DRAM of lane 2 (or its data traces to the TMU): bits 0200 wrong.
-     Use scope menu 'TEX lane identify' to find which chip is lane ...
+  1) Texture DRAM bank 2 (s even, t odd): bits 0200 wrong. The chip, its
+     joints or its data traces to the TMU. Which chip it is: scope menu ...
   Most likely cause:
-    50%  Solder joint / trace of texture DRAM lane 2
-    40%  Texture DRAM chip of lane 2
-  Time 91 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+    50%  Solder joint / trace of bank-2 chip (texture DRAM, bank 2)
+    40%  The chip itself: bank-2 chip
+  Time 46 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

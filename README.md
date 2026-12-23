@@ -31,7 +31,7 @@ start `MOJO2`. You will see this menu:
 
 ![The MOJO2 menu](img/screen-menu.png)
 
-Choose **Run all tests** and give it a minute. At the end you get a one-page result with the
+Choose **Run all tests**. A good card takes 15 to 30 seconds. At the end you get a one-page result with the
 most likely cause. Everything MOJO2 found along the way is saved in `MOJO2.LOG`.
 
 If you have a card based on 3dfx's reference design or a Diamond Monster 3D, select it under

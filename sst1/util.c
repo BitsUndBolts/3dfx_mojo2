@@ -25,6 +25,10 @@
 ** MODIFIED FOR MOJO2, 22 October 2026 (Bits und Bolts):
 ** every idle loop gives up after a bounded number of status reads
 ** (sst1Gave, "guard" counters), so a dead chip cannot freeze the PC.
+** MODIFIED FOR MOJO2, 23 December 2026 (Bits und Bolts):
+** after two idle loops in a row gave up, the next ones give up much
+** sooner (sst1HangRun), until one ends normally again; sst1HangHook tells
+** MOJO2 about every one, so that it can stop testing a dead chip.
 */
 
 #undef FX_DLL_ENABLE /* so that we don't dllexport the symbols */
@@ -46,11 +50,25 @@
 FxU32 sst1HangCount = 0;      /* number of idle loops that timed out    */
 FxU32 sst1HangStatus = 0;     /* status register at the last timeout    */
 FxU32 sst1IdleLimit = 1000000;/* ~1 s of status reads on real PCI       */
+/* A chip that never goes idle made 3dfx's init wait the full time about
+   4000 times in a row before it gave up (DAC detection: 100 tries for each
+   of three DAC types, ten waits per try) - an hour without a line on the
+   screen. After two waits in a row that gave up (2 s) the following ones
+   give up after 1/100 of the reads, after 50 in a row after 1/10000. The
+   first wait that ends normally (the chip answers again, e.g. after a
+   reset) brings the full limit back. */
+FxU32 sst1HangRun = 0;        /* idle loops in a row that timed out     */
+void (*sst1HangHook)(void) = 0;
 static FxBool sst1Gave(FxU32 *sstbase, FxU32 n)
 {
-    if(n < sst1IdleLimit) return FXFALSE;
+    FxU32 limit = sst1HangRun >= 50 ? sst1IdleLimit / 10000 :
+                  sst1HangRun >= 2 ? sst1IdleLimit / 100 : sst1IdleLimit;
+
+    if(n < limit) return FXFALSE;
     sst1HangCount++;
+    sst1HangRun++;
     sst1HangStatus = sst1InitReturnStatus(sstbase);
+    if(sst1HangHook) sst1HangHook();
     return FXTRUE;
 }
 
@@ -110,8 +128,10 @@ void sst1InitIdleLoop(FxU32 *sstbase)
     cntr = 0;
     while(1) {
         if(!(sst1InitReturnStatus(sstbase) & SST_BUSY)) {
-            if(++cntr >= 3)
+            if(++cntr >= 3) {
+                sst1HangRun = 0;
                 break;
+            }
         } else
             cntr = 0;
         if(sst1Gave(sstbase, ++guard)) break;
@@ -140,8 +160,10 @@ FX_EXPORT FxBool FX_CSTYLE sst1InitIdleFBI(FxU32 *sstbase)
     cntr = 0;
     while(1) {
         if(!(sst1InitReturnStatus(sstbase) & SST_FBI_BUSY)) {
-            if(++cntr >= 3)
+            if(++cntr >= 3) {
+                sst1HangRun = 0;
                 break;
+            }
         } else
             cntr = 0;
         if(sst1Gave(sstbase, ++guard)) break;
@@ -173,8 +195,10 @@ FX_EXPORT FxBool FX_CSTYLE sst1InitIdleFBINoNOP(FxU32 *sstbase)
     cntr = 0;
     while(1) {
         if(!(sst1InitReturnStatus(sstbase) & SST_FBI_BUSY)) {
-            if(++cntr > 5)
+            if(++cntr > 5) {
+                sst1HangRun = 0;
                 break;
+            }
         } else
             cntr = 0;
         if(sst1Gave(sstbase, ++guard)) break;
