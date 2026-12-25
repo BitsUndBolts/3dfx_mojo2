@@ -22,7 +22,11 @@
  *   nodac     ok, but the DAC returns FF for everything
  *   nopci     no PCI device answers at all
  *   novoodoo  only a host bridge answers
- *   nearid    a device with ID 121A:0003 instead of 121A:0001 (one bit off)
+ *   nearid    a device with ID 121A:0003 instead of 121A:0001 (one bit off),
+ *             class 04 like a Voodoo1: a Voodoo1 with PCI AD17 stuck high
+ *   voodoo2   a Voodoo2 (121A:0002) instead of a Voodoo1
+ *   banshee, voodoo3, voodoo5
+ *             121A:0003 / 0005 / 0009 with class 03 (display): the real cards
  *   nobar     Voodoo present, BAR0 = 0
  * M2_KEYS: keys for getch(), in order. \e = ESC, \r = Enter, \xNN = hex,
  *          \^ prefix = extended key (0 then code). A key after '~' is also
@@ -295,6 +299,10 @@ __attribute__((constructor)) static void fake_init(void)
     /* Voodoo Graphics */
     cfg[1][0] = is("nearid") ? 0x0003121AUL : 0x0001121AUL;
     cfg[1][1] = 0x00000002UL; cfg[1][2] = 0x04000002UL;
+    if (is("voodoo2")) cfg[1][0] = 0x0002121AUL;
+    if (is("banshee")) { cfg[1][0] = 0x0003121AUL; cfg[1][2] = 0x03000001UL; }
+    if (is("voodoo3")) { cfg[1][0] = 0x0005121AUL; cfg[1][2] = 0x03000001UL; }
+    if (is("voodoo5")) { cfg[1][0] = 0x0009121AUL; cfg[1][2] = 0x03000001UL; }
     cfg[1][4] = is("nobar") ? 0 : 0x40000008UL;
     cfg[1][0x3C >> 2] = 0x0000010BUL;
     pll[SST_DACREG_ICS_PLLADDR_GCLK1][0] = SST_DACREG_ICS_PLLADDR_GCLK1_DEFAULT;

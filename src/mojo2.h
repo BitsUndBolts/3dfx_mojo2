@@ -24,7 +24,7 @@
 #include <sst1vid.h>
 #include <sst1init.h>
 
-#define MOJO2_VERSION "2.15"
+#define MOJO2_VERSION "2.16"
 #define XY_ONE (1 << SST_XY_FRACBITS)
 #define ST_ONE (1L << SST_ST_FRACBITS)
 
@@ -55,6 +55,7 @@ void con_showcursor(int on);
 extern FILE *logf;
 extern int quiet_console;
 void log_open(const char *name);
+int  log_ok(void);                             /* 0: MOJO2.LOG could not be created */
 void log_close(void);
 void log_sync(int on);                          /* commit log to disk     */
 void mojo_trace(int code, const char *fmt, ...); /* port 80h + log step    */
@@ -150,6 +151,7 @@ void  must_be_alive(void);           /* not alive: the test ends here        */
 FxU32 pci_rd(int bus, int dev, int fn, int reg);
 void  pci_wr(int bus, int dev, int fn, int reg, FxU32 v);
 int   pci_find_3dfx(void);           /* lists 3dfx devices, sets pci_bus/dev */
+const char *pci_other_name(void);    /* R.pci_other_id in words: "Voodoo2"   */
 FxU32 rdstat(void);
 void  print_status(FxU32 s);
 int   idle_to(double seconds);       /* 1 = idle, 0 = timeout */
@@ -311,6 +313,8 @@ typedef struct {
     int hung;                                  /* HANG_*: MOJO2 stopped testing  */
     const char *hung_sec, *hung_name;          /* where                          */
     FxU32 hung_stat;                           /* status register at that moment */
+    FxU32 pci_other_id;                        /* another 3dfx card (Voodoo2, Voodoo3 ...), 0 = none */
+    int pci_other_bus, pci_other_dev;
 } Results;
 
 /* per AD line: where does a CPU write lose this bit? */

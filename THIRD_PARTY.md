@@ -1,8 +1,8 @@
 # Third-party parts
 
-MOJO2's own files (`src/`, `docs/`, `dist/*.TXT`, `samples/`, the build scripts,
-`inc/init.h` and `sst1/fxdpmi.h`) are under the [MIT License](LICENSE).
-These parts are not:
+MOJO2's own files (`src/`, `docs/`, `dist/*.TXT`, `samples/`, `test/`, `website/`,
+the pictures in `img/`, the build and publishing scripts, `inc/init.h` and
+`sst1/fxdpmi.h`) are under the [MIT License](LICENSE). These parts are not:
 
 ## 3dfx SST-1 init code: `sst1/` and `inc/`
 
@@ -34,3 +34,10 @@ name the licence and the software that games use.
 This product uses DOS/32 Advanced DOS Extender technology.
 Copyright (C) 1996-2006 by Narech K. Licence: [licenses/DOS32A.txt](licenses/DOS32A.txt).
 The extender comes with Open Watcom, which links it into the EXE.
+
+## Archivo font: `website/assets/archivo.woff2`
+
+Copyright 2020 The Archivo Project Authors
+([github.com/Omnibus-Type/Archivo](https://github.com/Omnibus-Type/Archivo)).
+Licence: SIL Open Font License 1.1, its text is next to the file
+(`website/assets/archivo-LICENSE.txt`). Only the website uses the font.

@@ -1,0 +1,108 @@
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+
+== 1  PCI bus ================================================================
+  devices answering (bus:dev  vendor:device  class):
+    0:00  8086:7190  060000 bridge
+    0:01  8086:7191  060400 bridge
+    0:04  8086:7110  060100 bridge
+    0:12  121a:0002  040000 multimedia  Voodoo2 (not supported)
+    1:00  10de:0150  030000 display
+  [FAIL] no Voodoo Graphics (121A:0001) found. The 3dfx card at 0:12 is a
+         Voodoo2 (121a:0002). MOJO2 is made for the first Voodoo
+         (Voodoo1) only and cannot test this card.
+
+== 2  Init (3dfx sst1InitRegisters, TMU auto-detect skipped) =================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 3  DAC data bus (FBI <-> RAMDAC, D0-D7) ===================================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 3b PCI data lines AD2-AD27 (FBI register, no memory involved) =============
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 4  Frame buffer memory (FBI DRAM, 4 chips x 16 bit) =======================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 4b Write path map: where does CPU-written data go wrong? ==================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 4c Read path: stored wrong, or read back wrong? ===========================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 4d Frame buffer: every cell of ALL the memory (front, back, Z/aux) ========
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 5  FBI rendering (TMU not involved) =======================================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 6  TMU link: does the TMU answer, and what does it send? ==================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 7  Texture memory (TMU DRAM, 4 chips x 16 bit) ============================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 8  TMU -> FBI data (TF bus), 8 bit per channel ============================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 9  Link timing: FT and TF clock delay sweep (16 MHz) ======================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 10 Graphics clock sweep (Voodoo1 runs games at 50 MHz) ====================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== SUMMARY ===================================================================
+  PCI configuration                           [ FAIL ]
+  Init (3dfx sst1InitRegisters)               [  --  ]
+  DAC data bus D0-D7                          [  --  ]
+  PCI data lines AD2-AD27 (register)          [  --  ]
+  Frame buffer data lines                     [  --  ]
+  Frame buffer address lines + cells          [  --  ]
+  Write path map (4b: formats, FIFO, FBI)     [  --  ]
+  Read path (4c: re-read, read swap)          [  --  ]
+  Whole frame buffer, every cell (4d)         [  --  ]
+  FBI rendering + dither table                [  --  ]
+  TMU answers (delivers pixels)               [  --  ]
+  TMU constant output (TF all-0/all-1)        [  --  ]
+  TMU config readback                         [  --  ]
+  TMU memory sizing (3dfx)                    [  --  ]
+  Texture memory data lines                   [  --  ]
+  Texture memory address lines + cells        [  --  ]
+  Texture cells via good FB bits (x=0+1)      [  --  ]
+  TF bus 8-bit colour + alpha                 [  --  ]
+  FT/TF delay sweep                           [  --  ]
+  Clock sweep 16-55 MHz                       [  --  ]
+  timeouts: pipeline 0, 3dfx idle loops 0, delay scans 0 (expected)
+
+== HEALTH ESTIMATE  (per part, from all findings) ============================
+  FBI --   TMU --   FB DRAM --   TEX DRAM --   board --   RAMDAC --
+  (board = the weakest of PCI traces, FB bus, texture bus, FBI<->TMU link)
+
+  FBI chip (500-0003)                      [    --    ]        not tested
+  TMU chip (500-0004)                      [    --    ]        not tested
+  Frame buffer DRAM chips                  [    --    ]        not tested
+  Texture DRAM chips                       [    --    ]        not tested
+  FB bus: FBI<->DRAM traces/vias/joints    [    --    ]        not tested
+  Texture bus: TMU<->DRAM traces/joints    [    --    ]        not tested
+  PCI fingers + traces to the FBI          [    --    ]        not tested
+  FBI<->TMU link (FT/TF traces, joints)    [    --    ]        not tested
+  RAMDAC + video output                    [    --    ]        not tested
+  Clocks, power, decoupling                [    --    ]        not tested
+  The PC: PCI slot / chipset               [    --    ]        not tested
+  xN = finding makes a fault there N times more likely, /N = N times less.
+  Rule of thumb from the patterns (src/health.c), not repair statistics.
+
+== DIAGNOSIS =================================================================
+  1) The 3dfx card in this PC is a Voodoo2 (121a:0002), not a
+     Voodoo Graphics (Voodoo1, 121A:0001). MOJO2 is made for the Voodoo1
+     only: it has not tested this card, and nothing here says that the
+     card is faulty.
+     If a Voodoo1 is in the PC as well, it does not answer on the PCI bus
+     at all: check its seating, clean the gold fingers, try another slot.
+
+== RESULT  (one screen; every detail is above in MOJO2.LOG) ==================
+  FBI --   TMU --   FB DRAM --   TEX DRAM --   board --   RAMDAC --
+  Nothing on the card could be tested: no health estimate.
+  Failed: PCI
+  1) The 3dfx card in this PC is a Voodoo2 (121a:0002), not a Voodoo Graphics
+     (Voodoo1, 121A:0001). MOJO2 is made for the Voodoo1 only: it ...
+  Time 0 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

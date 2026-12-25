@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 16 (10,7) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -517,4 +517,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     37%  FBI memory interface (one chip drives all those lines)
     27%  Solder joints on the DRAM pins of those lines (corrosion often ...
-  Time 124 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 79 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

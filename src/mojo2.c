@@ -176,7 +176,8 @@ static void name_lines(const char *head)
 void result_page(long secs)
 {
     int i, nf, nr;
-    hr("RESULT  (one screen; every detail is above in MOJO2.LOG)");
+    hr(log_ok() ? "RESULT  (one screen; every detail is above in MOJO2.LOG)"
+                : "RESULT  (one screen; no log file, the details were on the screen)");
     health_summary();
     nf = tests_failed();
     if (nf) name_lines("  Failed: ");
@@ -202,7 +203,8 @@ void result_page(long secs)
         out("  Most likely cause:\n");
         for (i = 0; i < g_rkn; i++) { out("   %3d%%  ", g_rkp[i]); wrapout(g_rk[i], 0, 68, 1); }
     } else if (*g_rk_none) out("  %s\n", g_rk_none);
-    if (secs >= 0) out("  Time %ld s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG\n", secs);
+    if (secs >= 0) out("  Time %ld s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  %s\n", secs,
+                       log_ok() ? "Log: MOJO2.LOG" : "No log file.");
 }
 
 static int lane_single(FxU16 *m, int *lane)
@@ -650,6 +652,17 @@ void verdict(void)
         D("No PCI device answered at all, not even the chipset: MOJO2 could not\n"
           "     read PCI configuration space. Run it from plain DOS (no EMM386/QEMM,\n"
           "     not from Windows). The card has not been tested.\n");
+        return;
+    }
+    if (R.pci.ran && !R.pci.pass && pci_bus < 0 && R.pci_other_id && !R.pci_near_bits) {
+        D("The 3dfx card in this PC is a %s (%04lx:%04lx), not a\n"
+          "     Voodoo Graphics (Voodoo1, 121A:0001). MOJO2 is made for the Voodoo1\n"
+          "     only: it has not tested this card, and nothing here says that the\n"
+          "     card is faulty.\n"
+          "     If a Voodoo1 is in the PC as well, it does not answer on the PCI bus\n"
+          "     at all: check its seating, clean the gold fingers, try another slot.\n",
+          pci_other_name(), (unsigned long)(R.pci_other_id & 0xFFFF),
+          (unsigned long)(R.pci_other_id >> 16));
         return;
     }
     if (R.pci.ran && !R.pci.pass && pci_bus < 0 && R.pci_near_bits) {
@@ -2081,7 +2094,7 @@ static void draw_menu(void)
                 R.fb_mb_3dfx, tex_mb_text(), g_grxclk);
     else sprintf(b, " No Voodoo Graphics board found");
     con_text(0, 1, R.init.pass ? A_INFO : A_FAIL, b);
-    con_text(2, y++, A_KEY, "A"); con_text(6, y - 1, A_MENU, "Run all tests (recommended, about 1 minute)");
+    con_text(2, y++, A_KEY, "A"); con_text(6, y - 1, A_MENU, "Run all tests (recommended, under a minute)");
 #define MI(key, sec, txt, tr, ok) do { con_text(2, y, A_KEY, key); con_text(6, y, A_DIM, sec); \
         con_text(11, y, A_MENU, txt); sprintf(b, "[%s]", st(tr)); \
         con_text(66, y++, (tr)->ran ? ((ok) ? A_PASS : A_FAIL) : A_DIM, b); } while (0)
@@ -2107,7 +2120,9 @@ static void draw_menu(void)
     con_text(2, y, A_KEY, "V"); con_text(6, y++, A_MENU, "Visual test patterns on the monitor (DAC, video, TMU picture)");
     con_text(2, y, A_KEY, "S"); con_text(6, y++, A_MENU, "Scope / meter loops, find the chip of a lane or bank, clock");
     con_text(2, y, A_KEY, "R"); con_text(6, y++, A_MENU, "Summary and diagnosis");
-    con_text(2, y, A_KEY, "L"); con_text(6, y++, A_MENU, "View MOJO2.LOG");
+    con_text(2, y, A_KEY, "L");
+    if (log_ok()) con_text(6, y++, A_MENU, "View MOJO2.LOG");
+    else con_text(6, y++, A_WARN, "View MOJO2.LOG (there is none: this disk cannot be written)");
     sprintf(b, "This card: %s, replaced %.24s%s", card_known() ? card_name() : "wiring not chosen",
             replaced_nice(), (g_reworked || g_cold) ? ", + rework" : "");
     b[72] = 0;
@@ -2121,7 +2136,9 @@ static void draw_menu(void)
     con_text(42, y, A_KEY, "T"); con_text(46, y++, opt.trace ? A_WARN : A_MENU, b);
     if (opt.sim) { sprintf(b, "SIMULATED FAULT ACTIVE (/SIM) - results are not real"); con_text(2, y, A_FAIL, b); }
     con_fill(0, con_rows() - 1, 80, A_BAR, ' ');
-    con_text(1, con_rows() - 1, A_BAR, "Select a key.  Results are appended to MOJO2.LOG.  ESC stops long tests.");
+    con_text(1, con_rows() - 1, A_BAR, log_ok()
+             ? "Select a key.  Results are appended to MOJO2.LOG.  ESC stops long tests."
+             : "Select a key.  NO LOG: this disk cannot be written.  ESC stops long tests.");
     con_goto(0, con_rows() - 1);
 }
 
@@ -2250,6 +2267,11 @@ int main(int argc, char **argv)
     log_open("MOJO2.LOG");
     if (opt.autorun) con_cls(A_NORM);
     outa(A_TITLE, "MOJO2 " MOJO2_VERSION " - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init\n");
+    /* Up to 2.15 nothing said so: the tests ran, "Log: MOJO2.LOG" stood on
+       the screen and menu L did nothing. */
+    if (!log_ok())
+        warnl("MOJO2.LOG cannot be written in this folder (write-protected disk, CD,\n"
+              "         full disk): the results are on the screen only.\n");
     if (!opt.autorun) notice_3dfx();
     if (opt.sim) outa(A_FAIL, "*** SIMULATED FAULT %d (%d,%d) - results are NOT real ***\n", opt.sim, opt.simA, opt.simB);
     t_pci();
@@ -2274,7 +2296,19 @@ int main(int argc, char **argv)
         con_cls(A_NORM);
         for (i = 0; i < NTESTS && g_tests[i].key != k; i++) ;
         if (i < NTESTS) { g_waited = 0; revive(); run_test(&g_tests[i]); after_test(); continue; }
-        if (k == 'V' || k == 'S') revive();
+        if (k == 'V' || k == 'S') {
+            revive();
+            /* The test pictures and the scope loops write to the card without a
+               pause and have no guard around them. Sent to a chip that takes
+               nothing in, such writes freeze the PC (see hw.c): the tests say
+               "skipped" on a card that stopped answering, and so do these. */
+            if (g_dead) {
+                outa(A_WARN, "  %s need a card that answers: not started.\n",
+                     k == 'V' ? "The test pictures" : "The scope / meter loops");
+                after_test();
+                continue;
+            }
+        }
         switch (k) {
         case 'A': run_all(); after_test(); break;
         case 'C': replaced_menu(); break;
@@ -2283,7 +2317,11 @@ int main(int argc, char **argv)
         case 'R': t_pci_after(); verdict(); result_page(-1); after_test(); break;
         /* the viewer opens the log a second time: commit it first, or DOS shows
            the file only as long as it was at the last commit (see log_sync) */
-        case 'L': log_sync(g_logsync); pager("MOJO2.LOG"); break;
+        case 'L':
+            /* no log of this session: an old MOJO2.LOG that is still on the
+               (write-protected) disk is not shown as if it were this run's */
+            if (log_ok()) { log_sync(g_logsync); pager("MOJO2.LOG"); }
+            break;
         case 'M': opt.longmode = !opt.longmode; break;
         case 'D': opt.verbose = !opt.verbose; break;
         case 'T': opt.trace = !opt.trace; break;
@@ -2292,6 +2330,7 @@ int main(int argc, char **argv)
     hw_close();
     log_close();
     con_cls(A_NORM);
-    printf("MOJO2: monitor returned to the VGA card. Log: MOJO2.LOG\n");
+    printf("MOJO2: monitor returned to the VGA card. %s\n",
+           log_ok() ? "Log: MOJO2.LOG" : "No log: MOJO2.LOG could not be written.");
     return 0;
 }

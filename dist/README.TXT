@@ -1,4 +1,4 @@
-MOJO2 2.15 - find the fault on a 3dfx Voodoo1
+MOJO2 2.16 - find the fault on a 3dfx Voodoo1
 =============================================
 
 MOJO2 tests every part of a 3dfx Voodoo Graphics card (Voodoo1) and tells
@@ -10,8 +10,8 @@ Getting started
 ---------------
 1. Boot plain DOS. HIMEM.SYS is fine, EMM386 and Windows are not.
 2. Start MOJO2.
-3. Choose "Run all tests" (A). A good card takes 15 to 30 seconds, a faulty
-   one can take longer.
+3. Choose "Run all tests" (A). A good card takes less than a minute, a
+   faulty one can take longer.
 
 At the end you get a one-page result with the most likely cause. All the
 details are saved in MOJO2.LOG, in the folder you started MOJO2 from. The

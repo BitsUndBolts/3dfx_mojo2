@@ -17,6 +17,8 @@ There is no schedule. MOJO2 is a hobby project and grows with the cards that end
 ## What MOJO2 can't do yet
 
 - Cards with two TMUs: only the first one is tested. SLI is not tested either.
+- A card that hangs in the middle of a test picture or a scope loop (menu V and S) can still freeze the
+  PC. The tests stop on such a card, these two tools do not notice it yet.
 - Graphics clocks between 38 and 49 MHz are left out. Even good cards fail some of them, nobody knows why
   yet, and no game uses them.
 
@@ -24,7 +26,8 @@ There is no schedule. MOJO2 is a hobby project and grows with the cards that end
 
 | Version | Date | What changed |
 |---|---|---|
-| 2.15 | Dec 2026 | First public release. Stops within seconds when the card hangs and says where. A test stopped with ESC no longer counts as passed or failed. Finds frame buffer address faults. Ignores `voodoo.ini`. Fixed: wrong results in a second run, crashes in the report |
+| 2.16 | Dec 2026 | First public release. A Voodoo2, Banshee, Voodoo3 or Voodoo4/5 is named as such, no longer taken for a Voodoo1 with broken PCI lines. Test pictures and scope loops are not started on a card that stopped answering. Warns when `MOJO2.LOG` cannot be written. Ignores `SST_BOARDS` |
+| 2.15 | Dec 2026 | Stops within seconds when the card hangs and says where. A test stopped with ESC no longer counts as passed or failed. Finds frame buffer address faults. Ignores `voodoo.ini`. Fixed: wrong results in a second run, crashes in the report |
 | 2.14 | Dec 2026 | Tells you which pins to reflow when the TMU or the texture memory is the suspect, and leaves out what you have already done |
 | 2.13 | Dec 2026 | Calls the chips by their names on the board, new board view of the 3dfx reference card, finds a texture chip with a multimeter |
 | 2.12 | Dec 2026 | Fixed: good cards were sometimes reported with 0 MB frame buffer |

@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 8 (0,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -306,4 +306,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     60%  Open / shorted TF line (TMU -> FBI) joint or trace
     25%  TMU output pin / TMU chip
-  Time 62 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 42 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

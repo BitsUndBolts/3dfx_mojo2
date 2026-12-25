@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 15 (23,19) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -481,4 +481,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     70%  FBI chip: its LFB read path (memory data -> PCI output) for ...
     10%  FBI power / ground / decoupling (internal logic misbehaves)
-  Time 136 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 97 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

@@ -115,12 +115,38 @@ static const char *dev3dfx(FxU32 id)
 {
     switch (id >> 16) {
     case 1: return "Voodoo Graphics (SST-1)  <- supported";
-    case 2: return "Voodoo2 or Voodoo Rush (not supported by MOJO2 1.0)";
-    case 3: return "Banshee (not supported)";
-    case 5: return "Voodoo3 (not supported)";
+    case 2: return "Voodoo2 (not supported)";
+    case 3: case 4: return "Banshee (not supported)";
+    case 5: case 0x57: return "Voodoo3 (not supported)";
     case 9: return "Voodoo4/5 (not supported)";
     }
     return "unknown 3dfx device";
+}
+
+/* Another 3dfx card, not a Voodoo1. Their IDs are 1-2 bits off the Voodoo1's
+   121A:0001 as well (Voodoo2 0002, Banshee 0003, Voodoo3 0005, Voodoo4/5
+   0009; the IDs are those of the pci.ids list), so up to 2.15 the owner of
+   a healthy Voodoo2 or Voodoo3 was told that PCI AD lines of "the Voodoo"
+   were broken, with fingers and FBI pins.
+   - 121A:0002 is a Voodoo2: a Voodoo1 would need two AD lines broken in
+     opposite directions to read like that.
+   - The later cards are display devices (class 03). A Voodoo1 whose AD16-19
+     line is broken still reads class 04, and stays a "near ID". */
+static int other_3dfx(FxU32 id, FxU32 cls)
+{
+    if ((id & 0xFFFF) != 0x121A || (id >> 16) == 1) return 0;
+    return (id >> 16) == 2 || (cls >> 24) == 0x03;
+}
+
+const char *pci_other_name(void)
+{
+    switch (R.pci_other_id >> 16) {
+    case 2: return "Voodoo2";
+    case 3: case 4: return "Voodoo Banshee";
+    case 5: case 0x57: return "Voodoo3";
+    case 9: return "Voodoo4 or Voodoo5";
+    }
+    return "newer 3dfx card";
 }
 
 static int popcount32(FxU32 v)
@@ -158,6 +184,7 @@ int pci_find_3dfx(void)
     R.pci_ndev = 0;
     R.pci_near_bus = R.pci_near_dev = -1;
     R.pci_near_bits = 0; R.pci_near_id = 0;
+    R.pci_other_id = 0; R.pci_other_bus = R.pci_other_dev = -1;
     out("  devices answering (bus:dev  vendor:device  class):\n");
     for (bus = 0; bus < 8; bus++)
         for (dev = 0; dev < 32; dev++) {
@@ -174,6 +201,10 @@ int pci_find_3dfx(void)
                 if ((id >> 16) == 1 && pci_bus < 0) { pci_bus = bus; pci_dev = dev; }
             }
             out("\n");
+            if (other_3dfx(id, cls)) {
+                if (!R.pci_other_id) { R.pci_other_id = id; R.pci_other_bus = bus; R.pci_other_dev = dev; }
+                continue;
+            }
             d = popcount32(id ^ 0x0001121AUL);
             if (d >= 1 && d <= 2 && (!R.pci_near_bits || d < R.pci_near_bits)) {
                 R.pci_near_bits = d; R.pci_near_id = id;
@@ -301,13 +332,35 @@ int wait_render(const char *what)
 }
 
 /* ---------------- open / init ---------------- */
+/* SST_BOARDS replaces 3dfx's own count of the cards on the bus. With 0 a
+   good card failed with "could not map the board"; a negative number, or
+   one above 16, sent 3dfx's search through its board table out of bounds
+   and MOJO2 hung at start. MOJO2 tests what is on the bus: the variable is
+   taken out of MOJO2's own environment (DOS keeps it). */
+static void drop_sst_boards(void)
+{
+    if (!getenv("SST_BOARDS")) return;
+    warnl("SST_BOARDS is set (it replaces 3dfx's own count of the cards):\n"
+          "         MOJO2 ignores it.\n");
+#ifdef __WATCOMC__
+    putenv("SST_BOARDS=");          /* Watcom: an empty value removes it */
+#else
+    unsetenv("SST_BOARDS");
+#endif
+}
+
 int hw_open(void)
 {
     FxU32 n;
     int ok;
+    drop_sst_boards();
     putenv("SST_NODEVICEINFO=1");
-    putenv("SST_INITDEBUG=1");
-    putenv("SST_INITDEBUG_FILE=M2INIT.LOG");
+    /* Where MOJO2.LOG could not be created, M2INIT.LOG cannot either, and
+       3dfx's code would write its complaint about that across the screen. */
+    if (log_ok()) {
+        putenv("SST_INITDEBUG=1");
+        putenv("SST_INITDEBUG_FILE=M2INIT.LOG");
+    }
     n = sst1InitNumBoardsInSystem();
     out("  boards found by 3dfx init: %lu\n", (unsigned long)n);
     if (!n) return 0;

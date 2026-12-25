@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 9 (23,19) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -499,4 +499,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     50%  Leak / coupling between PCI AD23 and AD19 on the card (fingers ...
     25%  FBI chip: its CPU write data path (board traces are fine)
-  Time 98 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 91 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

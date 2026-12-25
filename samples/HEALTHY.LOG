@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 
 == 1  PCI bus ================================================================
   devices answering (bus:dev  vendor:device  class):
@@ -254,4 +254,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Every part 90% or better.
   All tests passed.
   Nothing found: the card passes every test MOJO2 can run.
-  Time 18 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 20 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

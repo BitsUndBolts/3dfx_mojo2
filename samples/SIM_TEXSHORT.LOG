@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 17 (0,12) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -302,4 +302,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     75%  bank-0 chip pins 36+37 (I/O12/13) shorted: bridge or lifted pad
     15%  The same two traces / vias between that DRAM and the TMU
-  Time 44 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 32 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 4 (2,9) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -295,4 +295,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     50%  Solder joint / trace of bank-2 chip (texture DRAM, bank 2)
     40%  The chip itself: bank-2 chip
-  Time 46 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 28 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

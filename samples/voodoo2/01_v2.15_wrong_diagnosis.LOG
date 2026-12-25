@@ -1,0 +1,112 @@
+MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+
+== 1  PCI bus ================================================================
+  devices answering (bus:dev  vendor:device  class):
+    0:00  8086:7190  060000 bridge
+    0:01  8086:7191  060400 bridge
+    0:04  8086:7110  060100 bridge
+    0:12  121a:0002  040000 multimedia  Voodoo2 or Voodoo Rush (not supported by MOJO2 1.0)
+    1:00  10de:0150  030000 display
+  [FAIL] no Voodoo Graphics (121A:0001), but 0:12 answers as 121a:0002,
+         2 bit(s) off the Voodoo's ID: probably the Voodoo itself with a
+         broken PCI AD line (if that is really another card in this PC,
+         ignore this):
+         AD16 reads 0 (should be 1): finger A32, FBI pin 234
+         AD17 reads 1 (should be 0): finger B32, FBI pin 233
+
+== 2  Init (3dfx sst1InitRegisters, TMU auto-detect skipped) =================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 3  DAC data bus (FBI <-> RAMDAC, D0-D7) ===================================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 3b PCI data lines AD2-AD27 (FBI register, no memory involved) =============
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 4  Frame buffer memory (FBI DRAM, 4 chips x 16 bit) =======================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 4b Write path map: where does CPU-written data go wrong? ==================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 4c Read path: stored wrong, or read back wrong? ===========================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 4d Frame buffer: every cell of ALL the memory (front, back, Z/aux) ========
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 5  FBI rendering (TMU not involved) =======================================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 6  TMU link: does the TMU answer, and what does it send? ==================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 7  Texture memory (TMU DRAM, 4 chips x 16 bit) ============================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 8  TMU -> FBI data (TF bus), 8 bit per channel ============================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 9  Link timing: FT and TF clock delay sweep (16 MHz) ======================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== 10 Graphics clock sweep (Voodoo1 runs games at 50 MHz) ====================
+  [WARN] skipped (no Voodoo on the PCI bus)
+
+== SUMMARY ===================================================================
+  PCI configuration                           [ FAIL ]
+  Init (3dfx sst1InitRegisters)               [  --  ]
+  DAC data bus D0-D7                          [  --  ]
+  PCI data lines AD2-AD27 (register)          [  --  ]
+  Frame buffer data lines                     [  --  ]
+  Frame buffer address lines + cells          [  --  ]
+  Write path map (4b: formats, FIFO, FBI)     [  --  ]
+  Read path (4c: re-read, read swap)          [  --  ]
+  Whole frame buffer, every cell (4d)         [  --  ]
+  FBI rendering + dither table                [  --  ]
+  TMU answers (delivers pixels)               [  --  ]
+  TMU constant output (TF all-0/all-1)        [  --  ]
+  TMU config readback                         [  --  ]
+  TMU memory sizing (3dfx)                    [  --  ]
+  Texture memory data lines                   [  --  ]
+  Texture memory address lines + cells        [  --  ]
+  Texture cells via good FB bits (x=0+1)      [  --  ]
+  TF bus 8-bit colour + alpha                 [  --  ]
+  FT/TF delay sweep                           [  --  ]
+  Clock sweep 16-55 MHz                       [  --  ]
+  timeouts: pipeline 0, 3dfx idle loops 0, delay scans 0 (expected)
+
+== HEALTH ESTIMATE  (per part, from all findings) ============================
+  FBI 82%   TMU --   FB DRAM --   TEX DRAM --   board 37%   RAMDAC --
+  (board = the weakest of PCI traces, FB bus, texture bus, FBI<->TMU link)
+
+  PCI fingers + traces to the FBI          [####......]  37%  SUSPECT
+      x20.0 Voodoo ID reads back with wrong bits (PCI AD line)
+  FBI chip (500-0003)                      [########..]  82%  probably OK
+      x2.0  ID with wrong bits (FBI AD pin, or the trace)
+  Frame buffer DRAM chips                  [    --    ]        not tested
+  Texture DRAM chips                       [    --    ]        not tested
+  FB bus: FBI<->DRAM traces/vias/joints    [    --    ]        not tested
+  Texture bus: TMU<->DRAM traces/joints    [    --    ]        not tested
+  TMU chip (500-0004)                      [    --    ]        not tested
+  FBI<->TMU link (FT/TF traces, joints)    [    --    ]        not tested
+  RAMDAC + video output                    [    --    ]        not tested
+  Clocks, power, decoupling                [    --    ]        not tested
+  The PC: PCI slot / chipset               [    --    ]        not tested
+  xN = finding makes a fault there N times more likely, /N = N times less.
+  Rule of thumb from the patterns (src/health.c), not repair statistics.
+
+== DIAGNOSIS =================================================================
+  1) The card answers, but its ID reads 121a:0002 instead of 121A:0001: a
+     PCI AD line is broken between the slot and the FBI: AD16 (finger A32, FBI pin 234), AD17 (finger B32, FBI pin 233).
+     Check the finger, the trace, any series resistor and the joint at
+     the FBI pin. Nothing else can be tested until the ID reads right.
+
+== RESULT  (one screen; every detail is above in MOJO2.LOG) ==================
+  FBI 82%   TMU --   FB DRAM --   TEX DRAM --   board 37%   RAMDAC --
+  Weakest: PCI fingers + traces to the FBI           37%  SUSPECT
+           FBI chip (500-0003)                       82%  probably OK
+  Failed: PCI
+  1) Card answers with ID 121a:0002, not 121A:0001: broken PCI line AD16
+     (finger A32, FBI pin 234), AD17 (finger B32, FBI pin 233)
+  Time 0 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

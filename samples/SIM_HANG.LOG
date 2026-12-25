@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 18 (7,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -222,4 +222,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   1) The card stopped answering in section 7 (texture memory). It stays busy,
      also after a reset; everything after that was skipped.
   No ranking: the card hung before the tests were complete.
-  Time 17 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 10 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

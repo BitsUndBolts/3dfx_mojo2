@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 7 (4,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -436,4 +436,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     55%  Open / shorted DRAM address line (MA0-MA8), RAS or CAS ...
     30%  Series arrays in the RAS/CAS lines (RP17/RP18 on a Monster 3D)
-  Time 211 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 120 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

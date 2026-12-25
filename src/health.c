@@ -239,6 +239,8 @@ static void collect(void)
         } else if (R.pci_nobar) {
             /* the card answers; the BIOS gave it no address (some do with PnP OS = Yes) */
             ev(P_HOST, 30, "the BIOS gave the card no memory address (BAR0 = 0)");
+        } else if (pci_bus < 0 && R.pci_other_id && !R.pci_near_bits) {
+            /* another 3dfx card (Voodoo2, Voodoo3 ...): nothing about a Voodoo1 */
         } else if (pci_bus < 0 && R.pci_near_bits) {
             ev(P_PCIB, 20, "Voodoo ID reads back with wrong bits (PCI AD line)");
             ev(P_FBI, 2, "ID with wrong bits (FBI AD pin, or the trace)");

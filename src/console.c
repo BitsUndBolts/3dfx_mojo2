@@ -103,9 +103,18 @@ void con_fill(int x, int y, int w, unsigned char attr, int ch)
 }
 
 /* ---------------- log ---------------- */
+static int log_opened;
+
 void log_open(const char *name)
 {
     logf = fopen(name, "w");
+    log_opened = logf != NULL;
+}
+
+/* 0 = the log could not be created: write-protected floppy, CD, full disk */
+int log_ok(void)
+{
+    return log_opened;
 }
 
 void log_close(void)

@@ -11,6 +11,7 @@ decoupling capacitors per DRAM. Games run.
 | 02_v2.6_mod_removed.LOG | 2.6 | Clip-on boards removed (2 MB + 2 MB): everything passes |
 | 03_v2.7_banked.LOG | 2.7 | Mod on, SST_ variables removed, DRAM banking on: everything passes, 3dfx sizing 4 MB + 4 MB, all 4 MB of texture memory tested |
 | 04_v2.8_whole_fb.LOG | 2.8 | Mod on: section 4d tests every cell of the 4 MB frame buffer (99%): clean |
+| 05_v2.16.LOG | 2.16 | Mod on: everything passes in 16 s (2.8: 33 s), all 4 MB of frame buffer and of texture memory tested. Menu V opened before any test: clean picture, every pattern reads back correctly |
 
 Menu V (2.8, mod on): narrow stripes at the same few screen columns in every
 pattern, filled with pixels from elsewhere, although every pattern reads back

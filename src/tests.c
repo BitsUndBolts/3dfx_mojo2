@@ -174,6 +174,12 @@ void t_pci(void)
             res(0, "no PCI device answers at all, not even the chipset: MOJO2 cannot\n"
                    "         read PCI configuration space here. Run it from plain DOS (no\n"
                    "         EMM386/QEMM, no Windows). This says nothing about the card yet.\n");
+        } else if (R.pci_other_id && !R.pci_near_bits) {
+            res(0, "no Voodoo Graphics (121A:0001) found. The 3dfx card at %d:%02d is a\n"
+                   "         %s (%04lx:%04lx). MOJO2 is made for the first Voodoo\n"
+                   "         (Voodoo1) only and cannot test this card.\n", R.pci_other_bus,
+                R.pci_other_dev, pci_other_name(), (unsigned long)(R.pci_other_id & 0xFFFF),
+                (unsigned long)(R.pci_other_id >> 16));
         } else if (R.pci_near_bits) {
             FxU32 x = R.pci_near_id ^ 0x0001121AUL;
             int ad;
@@ -1767,7 +1773,7 @@ void t_fb(void)
     R.pt_e0 = R.pt_e1 = R.pt_eff = R.pt_erd = R.pt_eiso = R.pt_eramp = R.pt_nramp = R.pt_n = 0;
     if (g_fb_banked)
         out("  4 MB board, DRAM banking on: banking interleaves both banks, so the buffers\n"
-            "  below touch both, but only 1.83 of 4 MB are tested (full coverage: B6).\n");
+            "  below touch both, but only 1.83 of 4 MB are tested (all of it: section 4d).\n");
     out("  Layout 800x600, front + back buffer = 1.83 of 2 MB tested through the LFB.\n"
         "  'lane' = pixel column x mod 4 = one 16-bit slice of the 64-bit memory bus,\n"
         "  normally one DRAM chip. Use the scope menu (lane identify) to see which.\n");

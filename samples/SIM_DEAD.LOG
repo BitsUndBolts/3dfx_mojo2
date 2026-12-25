@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 1 (0,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -299,4 +299,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     35%  TMU clock (pin 186) missing or weak
     30%  TMU reset (pin 208) or TMU power / ground pins
-  Time 99 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 69 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

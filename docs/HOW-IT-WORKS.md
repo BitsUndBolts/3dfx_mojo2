@@ -9,6 +9,7 @@ the [README](../README.md) is enough for that.
 - [The tricks behind the tests](#the-tricks-behind-the-tests)
 - [Picture problems: menu V](#picture-problems-menu-v)
 - [4 MB frame buffers, 4 MB texture memory, SST_ variables](#4-mb-frame-buffers-4-mb-texture-memory-sst_-variables)
+- [When the card hangs](#when-the-card-hangs)
 - [Useful 3dfx environment variables](#useful-3dfx-environment-variables)
 - [Fault simulation](#fault-simulation)
 - [If you know 3dfx's mojo](#if-you-know-3dfxs-mojo)
@@ -54,7 +55,7 @@ flowchart LR
 
 | # | Test | What it proves |
 |---|---|---|
-| 1 | PCI | Card found, config space, BAR, PCI parity/abort flags before and after. Every device on the bus is listed: if nothing answers, MOJO2 cannot reach PCI config space; a device answering 1-2 bits off `121A:0001` is the Voodoo with a broken AD line (finger and FBI pin named). If the card is not found, every other test shows `[ -- ]` and the parts behind it "not tested" |
+| 1 | PCI | Card found, config space, BAR, PCI parity/abort flags before and after. Every device on the bus is listed: if nothing answers, MOJO2 cannot reach PCI config space; a device answering 1-2 bits off `121A:0001` is the Voodoo with a broken AD line (finger and FBI pin named); another 3dfx card (Voodoo2, Banshee, Voodoo3, Voodoo4/5) is named and not tested. If the card is not found, every other test shows `[ -- ]` and the parts behind it "not tested" |
 | 2 | Init | 3dfx `sst1InitRegisters`, FBI revision, DAC type, **graphics clock read back from the DAC PLL**, 3dfx memory sizing (5 tries, every check pixel shown) |
 | 3 | DAC bus | Walking 1/0 through two RAMDAC registers (address + pixel read mask) and, on ICS5342, its PLL defaults: D0-D7 between FBI and DAC. Only bits wrong in both registers count as a line fault; one odd register (seen once on the Monster 3D) gives a [WARN], not a FAIL |
 | 3b | PCI lines | AD2-AD27 written to and read back from an FBI register (no memory, no TMU) |
@@ -227,7 +228,7 @@ Menu V runs at 50 MHz, the clock games use. The bottom line of the screen shows 
 
 ## When the card hangs
 
-A good card is through all tests in 15 to 30 seconds. If the FBI or the TMU stops
+A good card is through all tests in less than a minute. If the FBI or the TMU stops
 answering, MOJO2 resets it. If it is still busy after three resets, or hangs so often
 that the waiting adds up to 15 seconds, MOJO2 ends the run and names the test:
 `STOPPED in section 7 (texture memory): the card hung`. It does not go on writing to

@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 14 (2,7) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -466,4 +466,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     40%  DQ line between FBI and DRAM: trace, via, leak to a neighbour
     30%  Solder joint on the DRAM or FBI pin of that line
-  Time 82 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 51 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

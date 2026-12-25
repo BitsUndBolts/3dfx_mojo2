@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 10 (7,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -447,4 +447,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     35%  Solder joints on the DRAM pins of those lines (corrosion often ...
     25%  The DRAM chips themselves
-  Time 140 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 92 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

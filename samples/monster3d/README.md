@@ -23,6 +23,7 @@ are useful for testing changes to the verdict rules.
 | 22_v2.5_orig_drams.LOG | 2.5 | dev 10 | ORIGINAL DRAMs resoldered, two runs (2nd with REPLACED=fbdram). 4c: error stays on memory bit 7 in all read swap modes (FBI read path cleared), 93% of wrong cells wrong in every read; value map: only 1s lost (~50%), the same values every time, decided by bits 4/9/12 with the SAME weights on lanes 1 and 3 (48/33/31%) -> FBI |
 | 23_v2.5_new_drams.LOG | 2.5 | dev 10 | FBI pins reflowed earlier, now NEW DRAMs (freeze spray afterwards: no change). Same fault; lane 3 partly random now (0s read as 1 10%), 14-16% of wrong cells change between reads. 2.5 still ranks FB bus 28% / FBI 57% (re-scored by 2.6: FBI 31%, by 2.8: FBI 18%) |
 | 24_v2.6_fbi_swapped.LOG | 2.6 | dev 10 | **after the FBI swap: every memory/TMU/texture/clock test passes**, menu V read-back clean. Only FAIL: section 3, a 2.6 bug (ICS5342 pixel read mask reads ff; fixed) |
+| 25_v2.16_with_voodoo2.LOG | 2.16 | dev 11 | the known-good Monster 3D (not the repaired card) with a Voodoo2 in the next slot (dev 12): every test passes in 13 s, the Voodoo2 is only a line in the device list |
 
 2.2 corrected the picture: the FBI's own writes fail too (exact checks
 in 4b), so the fault is between FBI and DRAM on FB_DATA_23 / FB_DATA_55

@@ -6,7 +6,7 @@ human sent. The human usually has a multimeter and a soldering iron.
 Both cards repaired with MOJO2 so far needed nothing else to find the
 fault: suggest an oscilloscope only when they say they have one.
 Plain ASCII, 8.3 file name, so it can be read on the DOS machine itself.
-Covers MOJO2 2.15. Keep it in sync with README.MD / README.TXT.
+Covers MOJO2 2.16. Keep it in sync with README.MD / README.TXT.
 
 0. GROUND RULES
 ---------------
@@ -32,7 +32,7 @@ Covers MOJO2 2.15. Keep it in sync with README.MD / README.TXT.
 
 1. RUNNING MOJO2
 ----------------
-  MOJO2 /AUTO         run everything (~30 s), write MOJO2.LOG, exit
+  MOJO2 /AUTO         run everything (under a minute), write MOJO2.LOG, exit
                       exit code 0 = TMU config + FB + texture passed
                       and the card did not hang; 1 = not; 2 = bad /SIM
   MOJO2 /AUTO /LONG   4 memory passes instead of 2
@@ -110,6 +110,9 @@ Interactive-only tools (need the human):
                -> FBI 11), IDSEL (A26 -> FBI 224), FRAME#/IRDY#/TRDY#/
                DEVSEL#/STOP#. "1-2 bits off 121A:0001" = the Voodoo with
                that AD line broken (finger + FBI pin are printed).
+               "The 3dfx card at ... is a Voodoo2" (or Banshee, Voodoo3,
+               Voodoo4/5) = the wrong kind of card, not a fault: MOJO2
+               tests the Voodoo1 only. Tell the human so.
                After a section 1 FAIL every other test is skipped ([ -- ])
                and the parts behind it are "not tested": do not read the
                missing results as faults.
@@ -330,6 +333,8 @@ TMU: clock pin 186, reset pin 208. TMU VCC pins: 15 27 31 43 58 73 78
   (16-bit video), SST_FBIMEM_SIZE=2 (skip FB sizing), SST_INITDEBUG=1.
   A VOODOO.INI is not read by MOJO2 (since 2.15), but by some DOS Glide
   games (current directory, PATH): MOJO2 passes, games fail -> look for one.
+  SST_BOARDS (3dfx: number of cards, no detection) is ignored by MOJO2
+  (since 2.16, with a [WARN] line), but not by games.
 SST-1 address map: registers at BAR0, LFB at +0x400000 (2048 bytes per
   line), texture memory at +0x800000.
 

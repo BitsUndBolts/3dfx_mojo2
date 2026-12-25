@@ -1,4 +1,4 @@
-MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 12 (23,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -444,4 +444,4 @@ MOJO2 2.15 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     55%  Slow / leaky PCI AD23 on the card: corrosion or residue at the ...
     25%  FBI input pin / solder joint of that AD line
-  Time 123 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 93 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
