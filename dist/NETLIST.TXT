@@ -7,7 +7,7 @@ your card may add series resistors or resistor packs.
 Pin names: forum pinout images (vogons t=97332), checked pin by pin
 against both schematics.
 
-Chip numbers per card ('?' = position known, lane / group not traced):
+Chip numbers per card ('?' = position known, data group not traced):
   part                       3Dfx reference board    Diamond Monster 3D
   FBI 500-0003 (PQFP240)     U8                      U4
   TMU 500-0004 (PQFP208)     U6                      U12
@@ -16,10 +16,10 @@ Chip numbers per card ('?' = position known, lane / group not traced):
   74F04                      U14                     U3
   VGA out (monitor)          J3                      P1
   VGA in (2D card)           J5                      P2
-  FB A = lane 0              U9                      U9?
-  FB B = lane 1              U10                     U6?
-  FB C = lane 2              U11                     U8?
-  FB D = lane 3              U12                     U7?
+  FB-A = FB_DATA 0-15        U9                      U9?
+  FB-B = FB_DATA 16-31       U10                     U6?
+  FB-C = FB_DATA 32-47       U11                     U8?
+  FB-D = FB_DATA 48-63       U12                     U7?
   TEX 0 = TMU group 0        U1                      U15?
   TEX 1 = TMU group 1        U2                      U16?
   TEX 2 = TMU group 2        U3                      U14?
@@ -35,7 +35,8 @@ A = solder side.
 Pin 1: FBI/TMU bottom-left corner (text upright); DRAM bottom end, right row.
 Memory data lines read about 47 ohm from the FBI / TMU to the memory chip
 (series arrays), not 0.
-MOJO2 lane n bit b = FB_DATA_(16n+b). Pixel bit n of lanes 1+3 = PCI AD(n+16).
+MOJO2: bit b of FB-A/B/C/D = FB_DATA_(0/16/32/48 + b). Even pixels are in FB-A
+and FB-C (PCI AD n), odd pixels in FB-B and FB-D (PCI AD(n+16)).
 Format: NET  [group]  PART pin (pin name), ...   * = easiest probe point
 
 +5V  [power]  76 pins (all supply pins of every chip, PCI fingers)
@@ -106,49 +107,49 @@ DAC_WR  [dac]  U8 FBI 185 (DAC_WR), *U7 RAMDAC 22 (WR#)
 DAC_XVDD  [power]  U7 RAMDAC 50 (XVDD)
     Crystal oscillator supply: 5 V through its own ferrite bead.
 FB_ADDR_A0  [fbmem]  U8 FBI 111 (FB_ADDR_A0), *U9 FB A 16 (A0), U10 FB B 16 (A0)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A0. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm. Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A0. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm. Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_A1  [fbmem]  U8 FBI 110 (FB_ADDR_A1), *U9 FB A 17 (A1), U10 FB B 17 (A1)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A1. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm. Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A1. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm. Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_A2  [fbmem]  U8 FBI 109 (FB_ADDR_A2), *U9 FB A 18 (A2), U10 FB B 18 (A2)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A2. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm. Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A2. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm. Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_A3  [fbmem]  U8 FBI 108 (FB_ADDR_A3), *U9 FB A 19 (A3), U10 FB B 19 (A3)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A3. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-down 4.7 k ohm, VGA pass-through. Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A3. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-down 4.7 k ohm, VGA pass-through. Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_A4  [fbmem]  U8 FBI 107 (FB_ADDR_A4), *U9 FB A 22 (A4), U10 FB B 22 (A4)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A4. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-down 4.7 k ohm (pull-up position empty), VGA_PASS reset value. Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A4. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-down 4.7 k ohm (pull-up position empty), VGA_PASS reset value. Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_A5  [fbmem]  U8 FBI 106 (FB_ADDR_A5), *U9 FB A 23 (A5), U10 FB B 23 (A5)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A5. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-down 4.7 k ohm, hard-wired PCI address. Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A5. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-down 4.7 k ohm, hard-wired PCI address. Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_A6  [fbmem]  U8 FBI 105 (FB_ADDR_A6), *U9 FB A 24 (A6), U10 FB B 24 (A6)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A6. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm, PCI multimedia device. Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A6. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm, PCI multimedia device. Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_A7  [fbmem]  U8 FBI 104 (FB_ADDR_A7), *U9 FB A 25 (A7), U10 FB B 25 (A7)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A7. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-down 4.7 k ohm, VGA pass-through. Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A7. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-down 4.7 k ohm, VGA pass-through. Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_A8  [fbmem]  U8 FBI 103 (FB_ADDR_A8), *U9 FB A 26 (A8), U10 FB B 26 (A8)
-    Address bank A (DRAMs of lanes A and B), DRAM pin A8. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm, fast PCI device (fast DEVSEL). Reading about 4.7 k ohm to +5 V or GND is normal.
+    Address bank A (FB-A and FB-B), DRAM pin A8. Also a power-on strap: the FBI reads this line at reset. Obsidian: pull-up 4.7 k ohm, fast PCI device (fast DEVSEL). Reading about 4.7 k ohm to +5 V or GND is normal.
 FB_ADDR_B0  [fbmem]  U8 FBI 122 (FB_ADDR_B0), *U11 FB C 16 (A0), U12 FB D 16 (A0)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A0. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A0. 47 ohm series in the Obsidian.
 FB_ADDR_B1  [fbmem]  U8 FBI 121 (FB_ADDR_B1), *U11 FB C 17 (A1), U12 FB D 17 (A1)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A1. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A1. 47 ohm series in the Obsidian.
 FB_ADDR_B2  [fbmem]  U8 FBI 120 (FB_ADDR_B2), *U11 FB C 18 (A2), U12 FB D 18 (A2)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A2. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A2. 47 ohm series in the Obsidian.
 FB_ADDR_B3  [fbmem]  U8 FBI 119 (FB_ADDR_B3), *U11 FB C 19 (A3), U12 FB D 19 (A3)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A3. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A3. 47 ohm series in the Obsidian.
 FB_ADDR_B4  [fbmem]  U8 FBI 118 (FB_ADDR_B4), *U11 FB C 22 (A4), U12 FB D 22 (A4)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A4. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A4. 47 ohm series in the Obsidian.
 FB_ADDR_B5  [fbmem]  U8 FBI 117 (FB_ADDR_B5), *U11 FB C 23 (A5), U12 FB D 23 (A5)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A5. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A5. 47 ohm series in the Obsidian.
 FB_ADDR_B6  [fbmem]  U8 FBI 116 (FB_ADDR_B6), *U11 FB C 24 (A6), U12 FB D 24 (A6)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A6. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A6. 47 ohm series in the Obsidian.
 FB_ADDR_B7  [fbmem]  U8 FBI 114 (FB_ADDR_B7), *U11 FB C 25 (A7), U12 FB D 25 (A7)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A7. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A7. 47 ohm series in the Obsidian.
 FB_ADDR_B8  [fbmem]  U8 FBI 113 (FB_ADDR_B8), *U11 FB C 26 (A8), U12 FB D 26 (A8)
-    Address bank B (DRAMs of lanes C and D), DRAM pin A8. 47 ohm series in the Obsidian.
+    Address bank B (FB-C and FB-D), DRAM pin A8. 47 ohm series in the Obsidian.
 FB_CAS0  [fbmem]  U8 FBI 126 (FB_CAS0), *U9 FB A 28 (UCAS#), U9 FB A 29 (LCAS#)
-    Drives UCAS# and LCAS# of lane A's DRAM together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
+    Drives UCAS# and LCAS# of FB-A together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
 FB_CAS1  [fbmem]  U8 FBI 127 (FB_CAS1), *U10 FB B 28 (UCAS#), U10 FB B 29 (LCAS#)
-    Drives UCAS# and LCAS# of lane B's DRAM together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
+    Drives UCAS# and LCAS# of FB-B together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
 FB_CAS2  [fbmem]  U8 FBI 128 (FB_CAS2), *U11 FB C 28 (UCAS#), U11 FB C 29 (LCAS#)
-    Drives UCAS# and LCAS# of lane C's DRAM together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
+    Drives UCAS# and LCAS# of FB-C together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
 FB_CAS3  [fbmem]  U8 FBI 129 (FB_CAS3), *U12 FB D 28 (UCAS#), U12 FB D 29 (LCAS#)
-    Drives UCAS# and LCAS# of lane D's DRAM together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
+    Drives UCAS# and LCAS# of FB-D together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
 FB_DATA_0  [fbmem]  U8 FBI 27 (FB_DATA_0), *U9 FB A 2 (I/O0)
 FB_DATA_1  [fbmem]  U8 FBI 28 (FB_DATA_1), *U9 FB A 3 (I/O1)
 FB_DATA_10  [fbmem]  U8 FBI 38 (FB_DATA_10), *U9 FB A 33 (I/O10), U7 RAMDAC 21 (D7)
@@ -216,9 +217,9 @@ FB_DATA_9  [fbmem]  U8 FBI 37 (FB_DATA_9), *U9 FB A 32 (I/O9), U7 RAMDAC 20 (D6)
 FB_OE  [fbmem]  U8 FBI 130 (FB_OE), *U9 FB A 27 (OE#), U10 FB B 27 (OE#), U11 FB C 27 (OE#), U12 FB D 27 (OE#)
     Output enable for all four frame buffer DRAMs.
 FB_RAS_A  [fbmem]  U8 FBI 125 (FB_RAS_A), *U9 FB A 14 (RAS#), U10 FB B 14 (RAS#)
-    Row strobe for lanes A and B. 47 ohm in the 50SB; not traced on this card.
+    Row strobe for FB-A and FB-B. 47 ohm in the 50SB; not traced on this card.
 FB_RAS_B  [fbmem]  U8 FBI 124 (FB_RAS_B), *U11 FB C 14 (RAS#), U12 FB D 14 (RAS#)
-    Row strobe for lanes C and D. 47 ohm in the 50SB; not traced on this card.
+    Row strobe for FB-C and FB-D. 47 ohm in the 50SB; not traced on this card.
 FB_WE  [fbmem]  U8 FBI 123 (FB_WE), *U9 FB A 13 (WE#), U10 FB B 13 (WE#), U11 FB C 13 (WE#), U12 FB D 13 (WE#)
     Write enable for all four frame buffer DRAMs (0 ohm in the 50SB, 100 ohm in the Obsidian).
 FT_ADDR_0  [fttf]  U8 FBI 179 (FT_ADDR_0), *U6 TMU 2 (FT_ADDR_0)

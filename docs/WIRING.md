@@ -21,10 +21,10 @@ pin the pinout does not allow, a texture byte spread over both halves of a chip)
 | U2 | TEX_DATA_1_0-15 | TMU 90-108 | TEX 1 |
 | U3 | TEX_DATA_2_0-15 | TMU 71-89 | TEX 2 |
 | U4 | TEX_DATA_3_0-15 | TMU 110-127 | TEX 3 |
-| U9 | FB_DATA_0-15 (lane 0) | FBI 27-45 | FB A |
-| U10 | FB_DATA_16-31 (lane 1) | FBI 46-63 | FB B |
-| U11 | FB_DATA_32-47 (lane 2) | FBI 64-82 | FB C |
-| U12 | FB_DATA_48-63 (lane 3) | FBI 83-102 | FB D |
+| U9 | FB_DATA_0-15 | FBI 27-45 | FB A |
+| U10 | FB_DATA_16-31 | FBI 46-63 | FB B |
+| U11 | FB_DATA_32-47 | FBI 64-82 | FB C |
+| U12 | FB_DATA_48-63 | FBI 83-102 | FB D |
 
 The pin ranges contain supply pins; the CSV has the exact pin of each bit.
 

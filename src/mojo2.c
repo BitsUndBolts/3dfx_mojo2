@@ -207,10 +207,10 @@ void result_page(long secs)
                        log_ok() ? "Log: MOJO2.LOG" : "No log file.");
 }
 
-static int lane_single(FxU16 *m, int *lane)
+static int one_chip(FxU16 *m, int *chip)
 {
     int l, n = 0;
-    for (l = 0; l < 4; l++) if (m[l]) { n++; *lane = l; }
+    for (l = 0; l < 4; l++) if (m[l]) { n++; *chip = l; }
     return n == 1;
 }
 
@@ -364,7 +364,7 @@ static void ranked(int inter, int onechip)
             cand(c, &n, 5, "Board traces / joints (the register test argues against it)");
         }
     } else if (R.wpath.ran && R.wp_class == WPC_WHOLEBUS) {
-        why = "nearly every bit of every lane fails, for CPU and FBI-drawn data";
+        why = "nearly every bit of every chip fails, for CPU and FBI-drawn data";
         if (R.fb_mb_3dfx == 4) {
             cand(c, &n, 40, "The second DRAM bank (upper 2 MB) drives the data bus when it\n"
                  "        should not: its RAS / CAS / OE wiring (add-on boards, mods)");
@@ -395,14 +395,21 @@ static void ranked(int inter, int onechip)
             cand(c, &n, 15, "Their supply / decoupling");
             cand(c, &n, 10, "FBI memory controller");
         }
-    } else if (R.wpath.ran && R.wp_class == WPC_MEMSIDE_DRAM) {
+    } else if (!inter && fb_part_of_chip(&l, &i)) {
+        why = "only a part of one DRAM fails: the other buffer uses the same chip\n"
+              "  and the same data line without errors";
+        cand(c, &n, 75, "Bad cells inside that DRAM chip (%s): replace it", fbchip(l));
+        cand(c, &n, 15, "Its address / RAS / CAS pins (joint, trace)");
+        cand(c, &n, 10, "Its supply or decoupling");
+    } else if (R.wpath.ran && R.wp_class == WPC_MEMSIDE_DRAM &&
+               !(inter && v >= 0 && (R.ia_p[v] >> 4) != (R.ia_v[v] >> 4))) {
         why = "the error stays on the same memory bit whatever AD line carries it,\n"
-              "  and FBI-drawn data fails on the same lanes";
+              "  and FBI-drawn data fails in the same chip(s)";
         {
             int l, b, multi = 0;
             for (b = 0; b < 16; b++) {
                 int k = 0;
-                for (l = 0; l < 4; l++) k += ((R.gb_lane[l] | R.ff_lane[l] | R.wp_pos[0][l]) >> b) & 1;
+                for (l = 0; l < 4; l++) k += ((R.gb_chip[l] | R.ff_chip[l] | R.wp_pos[0][l]) >> b) & 1;
                 if (k > 1) multi = 1;
             }
             if ((g_replaced & RP_FBDRAM) && R.rpath.ran && R.rp_class == RPC_MEM_READ) {
@@ -444,19 +451,21 @@ static void ranked(int inter, int onechip)
                 candk(c, &n, K_TRACE, 25, "DQ traces / vias between FBI and DRAMs");
                 candk(c, &n, K_FBI, 15, "FBI memory interface (one chip drives all those lines)");
             } else {
-                candk(c, &n, K_TRACE, 40, "DQ line between FBI and DRAM: trace, via, leak to a neighbour");
+                candk(c, &n, K_TRACE, 35, "DQ line between FBI and DRAM: trace, via, leak to a neighbour");
                 candk(c, &n, K_DRAMJ, 30, "Solder joint on the DRAM or FBI pin of that line");
                 candk(c, &n, K_DRAM, 25, "The DRAM chip itself");
-                candk(c, &n, K_FBI, 5, "FBI memory interface");
+                /* 2.17: 5 -> 10. The one repaired card with this pattern (Monster
+                   3D: one line of one chip) had a bad FBI. */
+                candk(c, &n, K_FBI, 10, "FBI memory interface (one pin of it)");
             }
             rank_adjust(c, n);
         }
     } else if (g_ramp) {
-        why = "FBI-written words fail only when their lanes differ";
+        why = "FBI-written words fail only when their two chips hold different values";
         cand(c, &n, 45, "Leak between the failing DQ lines (or to a neighbour) on the\n"
              "        FBI <-> DRAM traces: corrosion, residue, cracked via");
         cand(c, &n, 30, "Bad joint on the FBI pin(s) of those DQ lines");
-        cand(c, &n, 15, "DRAM data pin / joint of the failing lane(s)");
+        cand(c, &n, 15, "DRAM data pin / joint of the failing chip(s)");
         cand(c, &n, 10, "DRAM chip input itself");
     } else if (g_pcic && g_pa >= 0) {
         why = "CPU-written data fails, FBI-drawn data with the same bit\n"
@@ -498,17 +507,17 @@ static void ranked(int inter, int onechip)
         cand(c, &n, 30, "Series arrays in the RAS/CAS lines (RP17/RP18 on a Monster 3D)");
         cand(c, &n, 15, "One DRAM chip's address input");
     } else if (R.fbaddr.ran && R.fb_err && (onechip || R.ia_n)) {
-        int lane = 0, bit = 0;
+        int chip = 0, bit = 0;
         double r0 = 0, r1 = 0;
-        if (R.ia_n) { lane = R.ia_v[0] >> 4; bit = R.ia_v[0] & 15; r0 = R.ia_r0[0]; r1 = R.ia_r1[0]; }
-        why = "errors on one data bit without dependence on other lanes";
+        if (R.ia_n) { chip = R.ia_v[0] >> 4; bit = R.ia_v[0] & 15; r0 = R.ia_r0[0]; r1 = R.ia_r1[0]; }
+        why = "errors on one data bit without dependence on another line";
         if ((r0 > 0.02 && r1 < r0 * 0.3) || (r1 > 0.02 && r0 < r1 * 0.3)) {
-            cand(c, &n, 50, "Open / cracked solder joint on %s I/O%d (line floats)", fbchip(lane), fb_io(lane, bit));
-            cand(c, &n, 35, "Failed I/O on the DRAM chip itself (%s)", fbchip(lane));
+            cand(c, &n, 50, "Open / cracked solder joint on %s I/O%d (line floats)", fbchip(chip), fb_io(chip, bit));
+            cand(c, &n, 35, "Failed I/O on the DRAM chip itself (%s)", fbchip(chip));
             cand(c, &n, 15, "Broken trace or via between that pin and the FBI");
         } else {
-            cand(c, &n, 45, "Solder joint on %s I/O%d", fbchip(lane), fb_io(lane, bit));
-            cand(c, &n, 40, "The DRAM chip itself (%s)", fbchip(lane));
+            cand(c, &n, 45, "Solder joint on %s I/O%d", fbchip(chip), fb_io(chip, bit));
+            cand(c, &n, 40, "The DRAM chip itself (%s)", fbchip(chip));
             cand(c, &n, 15, "Trace / via / FBI pin of that data line");
         }
     } else if (R.pcibus.ran && !R.pcibus.pass && R.pci_ka >= 0) {
@@ -615,7 +624,7 @@ void verdict(void)
 {
     int n = 0, fbad = 0, common = 0, onechip = 0, inter = 0;
     FxU16 m[4];
-    int l, lane;
+    int l, chip;
 
     hr("SUMMARY");
     sumline("PCI configuration", &R.pci);
@@ -763,7 +772,7 @@ void verdict(void)
         char lst[80];
         lst[0] = 0;
         for (v = 0; v < R.rp_nv && v < 3; v++)
-            sprintf(lst + strlen(lst), "%slane %d bit %d", v ? ", " : "", R.rp_vb[v] >> 4, R.rp_vb[v] & 15);
+            sprintf(lst + strlen(lst), "%sFB-%c bit %d", v ? ", " : "", 'A' + (R.rp_vb[v] >> 4), R.rp_vb[v] & 15);
         i = R.rp_nv ? ((R.rp_vb[0] >> 4) & 1) * 16 + (R.rp_vb[0] & 15) : 0;
         D("The frame buffer holds the RIGHT data: the error is made on the way OUT.\n"
           "     Read back through the FBI's word swap / byte swizzle (section 4c), the\n"
@@ -793,7 +802,7 @@ void verdict(void)
         int l, b, shown = 0;
         FxU16 m[4];
         char nm[80];
-        for (l = 0; l < 4; l++) m[l] = (FxU16)(R.gb_lane[l] | R.ff_lane[l] | R.wp_pos[0][l]);
+        for (l = 0; l < 4; l++) m[l] = (FxU16)(R.gb_chip[l] | R.ff_chip[l] | R.wp_pos[0][l]);
         D("The FBI's OWN writes fail on the same bits as CPU data: exact Gouraud\n"
           "     bands %lu of %lu wrong, single-pixel fills %lu of %lu (4b). And\n"
           "     the error stays on the same memory bit whatever PCI AD line carries\n"
@@ -808,7 +817,7 @@ void verdict(void)
             for (b = 15; b >= 0; b--)
                 if (((m[l] >> b) & 1) && shown < 6) {
                     fb_dq_name(l, b, nm);
-                    out("       lane %d bit %d  %s\n", l, b, nm);
+                    out("       FB-%c bit %d  %s\n", 'A' + l, b, nm);
                     if (shown < 2) {
                         char sh[60];
                         fb_dq_short(l, b, sh);
@@ -817,28 +826,30 @@ void verdict(void)
                     }
                     shown++;
                 }
-        {   /* partner lines from the lane interaction: where a leak could be */
+        {   /* partner lines from the line interaction: where a leak could be */
             int v, np = 0;
             for (v = 0; v < R.ia_n; v++)
                 if (R.ia_p[v] >= 0 && np < 2) {
                     fb_dq_name(R.ia_p[v] >> 4, R.ia_p[v] & 15, nm);
                     if (!np) out("     Partner line(s) the failing bit depends on:\n");
-                    out("       lane %d bit %d  %s\n", R.ia_p[v] >> 4, R.ia_p[v] & 15, nm);
+                    out("       FB-%c bit %d  %s\n", 'A' + (R.ia_p[v] >> 4), R.ia_p[v] & 15, nm);
                     np++;
                 }
         }
-        if ((g_replaced & RP_FBDRAM) && (g_reworked & RW_FBIPINS))
+        if (fb_part_of_chip(&l, &b))
+            out("     But only a part of that DRAM fails, see below: the line itself is fine.\n");
+        else if ((g_replaced & RP_FBDRAM) && (g_reworked & RW_FBIPINS))
             out("     The DRAMs were already replaced and the FBI pins reflowed (MOJO2.CFG),\n"
                 "     and the fault is the same. Left before swapping the FBI: card OUT,\n"
                 "     diode mode and resistance of each failing FBI pin against GND, VCC\n"
-                "     and its neighbours, compared with the same bit on a healthy lane\n"
-                "     (e.g. lane 0 / lane 2). Alike -> the FBI itself (swap from a donor);\n"
+                "     and its neighbours, compared with the same bit of a healthy chip.\n"
+                "     Alike -> the FBI itself (swap from a donor);\n"
                 "     a lower reading only on the failing net -> leak, clean under the FBI.\n");
         else if (g_replaced & RP_FBDRAM)
             out("     The DRAMs were already replaced (MOJO2.CFG) and the fault is the same:\n"
                 "     not the chips. Card OUT: resistance between each failing FBI pin and\n"
                 "     its partner pin above (and its neighbours), compared with the same\n"
-                "     pair on a healthy lane - many MOhm is normal, a lower reading only\n"
+                "     pair of a healthy chip - many MOhm is normal, a lower reading only\n"
                 "     here = leak (clean under / around the FBI). Then reflow those FBI\n"
                 "     pins. If both are clean: the FBI itself (swap from a donor).\n");
         else
@@ -846,9 +857,9 @@ void verdict(void)
             "     microscope), rerun. Then diode/resistance of each line against the\n"
             "     same pin on a healthy chip. If they measure alike and reflow does\n"
             "     not help: swap or replace the DRAM - if the fault moves with the\n"
-            "     chip it is the DRAM, if it stays on the lane it is the trace / via /\n"
-            "     FBI pin. Same bit on several chips at once also allows the FBI's\n"
-            "     memory pins (one chip drives them all).\n");
+            "     chip it is the DRAM, if it stays at that place it is the trace / via /\n"
+            "     FBI pin, or that pin's cell inside the FBI: on the one repaired card\n"
+            "     with this pattern it was the FBI (docs/REPAIRS.md).\n");
         common = 1;
     }
     if (R.rpath.ran && !rp_readpath() && R.rp_nv &&
@@ -885,18 +896,20 @@ void verdict(void)
     if (R.rpath.ran && R.rv_n) {
         static const char *kd[] = { "", "is DETERMINISTIC: the same values fail every time\n"
                                         "     (decided by the data, nothing random)",
-            "is decided by the data AND by the other lanes of the memory word",
+            "is decided by the data AND by the pixels around it",
             "is decided when the word is WRITTEN, at random (reads agree)",
             "is decided at every READ, at random (re-reads of a value differ)",
-            "is partly fixed by the data, partly random" };
+            "is partly fixed by the data, partly random",
+            "is decided by the PLACE in memory, not by the value: cells or\n"
+            "     addresses of that DRAM" };
         int k = 0, pb = R.rv_ib[0][0];
         double p0 = rate_pct(R.rv_f0[k]), p1 = rate_pct(R.rv_f1[k]);
-        D("Value map (4c, all 65536 values in lane %d): bit %d fails for %lu values\n"
+        D("Value map (4c, all 65536 values in FB-%c): bit %d fails for %lu values\n"
           "     (%.0f%% of 0s, %.0f%% of 1s - %s). The result\n"
           "     %s.\n",
-          R.rv_vb[k] >> 4, R.rv_vb[k] & 15, R.rv_fail[k], p0, p1,
+          'A' + (R.rv_vb[k] >> 4), R.rv_vb[k] & 15, R.rv_fail[k], p0, p1,
           p1 >= 97 && p0 <= 3 ? "STUCK LOW" : p0 >= 97 && p1 <= 3 ? "STUCK HIGH" : "not stuck high or low",
-          kd[R.rv_kind[k] < 6 ? R.rv_kind[k] : 5]);
+          kd[R.rv_kind[k] < 7 ? R.rv_kind[k] : 5]);
         if (R.rv_pdiff[k] >= 0.95) {
             char more[200];     /* the longest text below is 173 characters */
             more[0] = 0;
@@ -915,22 +928,23 @@ void verdict(void)
                 "     %.0f%% fail.%s\n", pb, R.rv_pfrac[k] * 100, more);
         }
         if (R.rv_n > 1 && R.rv_kind[1] == R.rv_kind[0])
-            out("     Lane %d bit %d behaves the same way.\n", R.rv_vb[1] >> 4, R.rv_vb[1] & 15);
+            out("     FB-%c bit %d behaves the same way.\n", 'A' + (R.rv_vb[1] >> 4), R.rv_vb[1] & 15);
     }
     {   /* 2.6: the same failure signature on two separate chips */
         int k1, k2;
         if (R.rpath.ran && !rp_readpath() && rv_same_signature(&k1, &k2)) {
             int fp1 = fb_fbi_pin(R.rv_vb[k1] >> 4, R.rv_vb[k1] & 15);
             int fp2 = fb_fbi_pin(R.rv_vb[k2] >> 4, R.rv_vb[k2] & 15);
-            D("Same failure on two separate chips: lane %d bit %d and lane %d bit %d\n"
-              "     both fail only when bit %d of the pixel has a certain value (value map).\n"
-              "     They are different DRAMs, different traces, FBI pins %d and %d. Two\n"
-              "     independent board defects rarely look this alike: the part both nets\n"
-              "     share is the FBI (its memory I/O cells, or its supply for them).\n",
-              R.rv_vb[k1] >> 4, R.rv_vb[k1] & 15, R.rv_vb[k2] >> 4, R.rv_vb[k2] & 15,
+            D("Same failure in two separate DRAMs: %s and %s, bit %d.\n"
+              "     Both fail only when bit %d of the pixel has a certain value (value map).\n"
+              "     Different chips, different traces, FBI pins %d and %d: two independent\n"
+              "     board defects rarely look this alike. What both lines share is the FBI\n"
+              "     (its memory I/O cells) and its supply. A hint, not a proof.\n",
+              fb_name(R.rv_vb[k1] >> 4), fb_name(R.rv_vb[k2] >> 4), R.rv_vb[k1] & 15,
               R.rv_ib[k1][0], fp1, fp2);
-            sprintf(g_dsum[g_dn - 1], "Same failure on 2 chips: lane %d+%d bit %d, both decided by bit %d "
-                    "- points to the FBI", R.rv_vb[k1] >> 4, R.rv_vb[k2] >> 4, R.rv_vb[k1] & 15, R.rv_ib[k1][0]);
+            sprintf(g_dsum[g_dn - 1], "Same failure in 2 DRAMs: FB-%c + FB-%c bit %d, both decided by bit %d "
+                    "- hints at the FBI", 'A' + (R.rv_vb[k1] >> 4), 'A' + (R.rv_vb[k2] >> 4),
+                    R.rv_vb[k1] & 15, R.rv_ib[k1][0]);
             if (rv_deciders_far(k1))
                 out("     The deciding bits (%d, %d, %d) are not neighbour pins of the failing\n"
                     "     line, at the FBI or at the DRAM: not a bridge to a neighbour.\n",
@@ -943,15 +957,15 @@ void verdict(void)
     g_ramp = 0;
     if (R.pt_ran && R.pt_e0 > 100 && pt_ramp_major() && !g_pciw && !common) {
         D("The FBI's OWN writes fail as well (%lu errors in Gouraud ramps, where\n"
-          "     the four lanes of a memory word hold different values), while fills\n"
-          "     and stripes (all lanes equal) are clean and an extra PCI wait state\n"
+          "     the two chips of a memory word hold different values), while fills\n"
+          "     and stripes (both equal) are clean and an extra PCI wait state\n"
           "     changes nothing. So it is NOT the PCI bus: the FBI -> DRAM data lines\n"
           "     of the failing bits are disturbed while a word is WRITTEN.\n", R.pt_eramp);
         out("     Reads are fine (FBI-drawn stripes read back clean).\n"
             "     Look at those DQ lines between FBI and DRAM: DRAM pins, the traces\n"
             "     and vias, series resistor packs if any, and the FBI pins. Compare\n"
             "     resistance/diode readings of the failing DQ net with the same bit\n"
-            "     of a healthy lane, and measure between the failing nets.\n");
+            "     of a healthy chip, and measure between the failing nets.\n");
         g_ramp = 1;
         common = 1;
     }
@@ -1031,7 +1045,7 @@ void verdict(void)
                    : "An extra wait state does not help: a leak or bad joint, not speed.\n");
     }
 
-    /* a failing bit that depends on another lane's data = two lines interfere */
+    /* a failing bit that depends on another data line = two lines interfere */
     {
         int v, pcibad = (R.pcibus.ran && !R.pcibus.pass && R.pci_ka >= 0) || g_pciw || g_pcic ||
                         rp_readpath();
@@ -1039,9 +1053,9 @@ void verdict(void)
             if (R.ia_p[v] >= 0) {
                 int a = R.ia_v[v] >> 4, b = R.ia_v[v] & 15, c = R.ia_p[v] >> 4, d = R.ia_p[v] & 15;
                 inter = 1; common = 1;
-                D("Frame buffer lane %d bit %d is wrong %.0f%% of the time when lane %d bit %d\n"
+                D("Frame buffer FB-%c bit %d is wrong %.0f%% of the time when FB-%c bit %d\n"
                   "     holds a different value, and %.1f%% when both are equal.\n",
-                  a, b, R.ia_rd[v] * 100, c, d, R.ia_rs[v] * 100);
+                  'A' + a, b, R.ia_rd[v] * 100, 'A' + c, d, R.ia_rs[v] * 100);
                 if (a != c)
                     out("     Data stored in ONE chip cannot depend on another chip, so the two\n"
                         "     data lines leak into each other: %s I/O%d <-> %s I/O%d\n",
@@ -1054,7 +1068,7 @@ void verdict(void)
                     out("     (assuming the bits are wired to the same I/O numbers; confirm with\n"
                         "     scope menu S -> 0).\n");
                 out("     With the card OUT: resistance between those two pins (compare with\n"
-                    "     the same pair on the healthy lanes), look for residue / bridges along\n"
+                    "     the same pair of a healthy chip), look for residue / bridges along\n"
                     "     both traces and their vias, reflow both joints.\n");
                 if (!fbchip_sure(a)) out("     Chip names: choose the card in menu C (W), or find the chips with scope\n"
                                         "     menu S -> 4 and store them with S -> L.\n");
@@ -1062,34 +1076,21 @@ void verdict(void)
             }
     }
 
-    /* errors confined to one buffer + one pixel parity = one DRAM chip */
+    /* errors in one buffer of one DRAM = a part of that chip */
     if (R.fbaddr.ran && R.fb_err && !inter && !g_pciw && !g_pcic && !g_ramp) {
-        unsigned long tot = 0, best = 0;
-        int bb, pp, bbest = 0, pbest = 0, band;
-        for (bb = 0; bb < 2; bb++)
-            for (pp = 0; pp < 2; pp++) {
-                unsigned long s = 0;
-                for (band = 0; band < 16; band++) s += R.fb_map[bb][pp][band];
-                tot += s;
-                if (s > best) { best = s; bbest = bb; pbest = pp; }
-            }
-        if (tot && best * 100 >= tot * 95) {
+        int bbest = 0, pbest = 0;
+        if (fb_part_of_chip(&pbest, &bbest)) {
             char bl[24];
             bits16(bl, R.fb_bufmask[bbest][pbest]);
             onechip = 1;
-            D("Frame buffer: %lu of %lu errors are in the %s buffer,\n"
-              "     %s pixels only, bits %s. The other buffer holds\n"
-              "     the same bits fine, so shared data lines and the FBI are OK: it is\n"
-              "     ONE DRAM"
-              " chip (holding the %s pixels of that bank) or one of its pins.\n",
-              best, tot, bbest ? "back" : "front", pbest ? "odd" : "even", bl,
-              pbest ? "odd" : "even");
-            out("     Next: scope menu S -> 0 (single-bit toggle, %s buffer, %s pixels,\n"
-                "     that bit). Probe that DQ pin on every frame buffer DRAM: the chip\n"
-                "     whose pin stays flat, or whose joint changes the result when pressed\n"
-                "     or heated, is it. Reflow / re-solder that pin (or the whole chip).\n"
-                "     Use scope menu S -> 9 (live monitor) with freeze spray / hot air.\n",
-                bbest ? "back" : "front", pbest ? "odd" : "even");
+            D("Frame buffer: the errors are all in ONE DRAM, %s, and only in\n"
+              "     the %s buffer, bits %s. The other buffer uses the same\n"
+              "     chip and the same data lines without errors, so the FBI, the lines and\n"
+              "     the data pins are OK: a part of that DRAM is bad.\n",
+              fb_name(pbest), bbest ? "back" : "front", bl);
+            out("     Next: replace that DRAM. Before that, look at its address, RAS and CAS\n"
+                "     pins (a bad joint there can hit a part of the chip only) and use the\n"
+                "     live monitor (scope menu S -> 9) with freeze spray / hot air on it.\n");
             if (R.tmuconst.ran && !R.tmuconst.pass && (R.const_wrong & ~R.fb_bufmask[bbest][pbest]) == 0)
                 out("     The TMU 'wrong bits' and the texture errors are the SAME bit: TMU\n"
                     "     output is drawn into that buffer and read back from it. The TMU\n"
@@ -1122,21 +1123,21 @@ void verdict(void)
                 "     Also try another PCI slot to rule out the motherboard.\n",
                 va, pci_pin(va), dr, pci_pin(dr));
             if (va >= 16)
-                out("     (In pixels: bit %d of the ODD pixel = lanes 1+3, in 565 colour %s.)\n",
+                out("     (In pixels: bit %d of the ODD pixel, FB-B + FB-D, in 565 colour %s.)\n",
                     va - 16, va - 16 >= 11 ? "red" : va - 16 >= 5 ? "green" : "blue");
             else
-                out("     (In pixels: bit %d of the EVEN pixel = lanes 0+2.)\n", va);
+                out("     (In pixels: bit %d of the EVEN pixel, FB-A + FB-C.)\n", va);
         }
     }
 
-    /* 2.7: nearly every bit of every lane wrong = the whole memory bus */
+    /* 2.7: nearly every bit of every chip wrong = the whole memory bus */
     if (R.wpath.ran && R.wp_class == WPC_WHOLEBUS) {
         int v, up = 0, dn = 0;
         for (v = 0; v < R.ia_n; v++) {
             if (R.ia_r0[v] > 5 * R.ia_r1[v] + 0.02) up++;
             if (R.ia_r1[v] > 5 * R.ia_r0[v] + 0.02) dn++;
         }
-        D("Nearly every frame buffer bit fails on every lane, for CPU-written and\n"
+        D("Nearly every frame buffer bit fails in every chip, for CPU-written and\n"
           "     FBI-drawn data: the whole memory bus, not one line or chip.%s\n",
           up && !dn ? "\n     Only 0s come back as 1 (FFFF writes are clean): something else\n"
                       "     drives 1s onto the bus while a word is read - typical of a second\n"
@@ -1146,7 +1147,7 @@ void verdict(void)
                 "     /NOBANK, check the upper-bank RAS / CAS / OE wiring (add-on boards and\n"
                 "     mods), and run once with the upper bank removed if you can.\n",
                 g_fb_banked ? ", tested with DRAM banking on like games" : ", tested with banking OFF");
-        sprintf(g_dsum[g_dn - 1], "Whole memory bus fails (nearly every bit, every lane)%s",
+        sprintf(g_dsum[g_dn - 1], "Whole memory bus fails (nearly every bit, every chip)%s",
                 R.fb_mb_3dfx == 4 ? " - 4 MB board: check the second bank" : "");
         common = 1;
     }
@@ -1155,7 +1156,7 @@ void verdict(void)
         int k, first = -1, last = -1;
         for (k = 0; k < R.fm_nreg; k++) if (R.fm_reg_e[k]) { if (first < 0) first = k; last = k; }
         D("Whole frame buffer test (4d): %lu of %lu cells wrong, in %d-%d KB of the\n"
-          "     address range (bits per lane %04x %04x %04x %04x)%s.\n",
+          "     address range (bits FB-A..D %04x %04x %04x %04x)%s.\n",
           R.fm_err, R.fm_n, first * 512, last * 512 + 511,
           R.fm_xor[0], R.fm_xor[1], R.fm_xor[2], R.fm_xor[3],
           fm_aliasing() ? "; cells hold other cells' data (aliasing)" : "");
@@ -1173,18 +1174,18 @@ void verdict(void)
     if (onechip) common = 1;
     if (R.fbdata.ran && !R.fbdata.pass && !common) {
         fbad = 1;
-        if (lane_single(m, &lane))
+        if (one_chip(m, &chip))
         {
-            if (fbchip_sure(lane))
-                D("Frame buffer DRAM %s = lane %d (or its data traces): bits %04x wrong.\n",
-                  fbchip(lane), lane, m[lane]);
+            if (fbchip_sure(chip))
+                D("Frame buffer DRAM %s (or its data traces): bits %04x wrong.\n",
+                  fb_name(chip), m[chip]);
             else
-                D("Frame buffer DRAM of lane %d (or its data traces): bits %04x wrong.\n"
-                  "     Which chip that is: choose the card in menu C (W), or scope menu\n"
-                  "     'FB lane identify'.\n", lane, m[lane]);
+                D("Frame buffer DRAM %s (or its data traces): bits %04x wrong.\n"
+                  "     Which chip that is: choose the card in menu C (W), or find it with a\n"
+                  "     multimeter (scope menu S -> C).\n", fb_name(chip), m[chip]);
         }
         else
-            D("Frame buffer data lines wrong on several lanes (%04x %04x %04x %04x),\n"
+            D("Frame buffer data lines wrong in several chips (%04x %04x %04x %04x),\n"
               "     see the per-bit classification in section 4.\n", m[0], m[1], m[2], m[3]);
     }
     if (R.fbaddr.ran && !R.fbaddr.pass && (R.fbdata.pass || fb_aliasing()) && !common) {
@@ -1284,13 +1285,13 @@ void verdict(void)
     }
     if (R.texdata.ran && !R.texdata.pass && R.tmuresp.pass && !common && !tex_explained_by_fb() && !R.tsh_n) {
         for (l = 0; l < 4; l++) m[l] = (FxU16)(R.tb_s0[l] | R.tb_s1[l]);
-        if (lane_single(m, &lane)) {
+        if (one_chip(m, &chip)) {
             D("Texture DRAM %s: bits %04x wrong.\n"
               "     The chip, its joints or its data traces to the TMU.%s\n",
-              tex_bank_name(lane), m[lane],
-              txchip_sure(lane) == 2 ? "" : " Which chip it is:\n"
+              tex_bank_name(chip), m[chip],
+              txchip_sure(chip) == 2 ? "" : " Which chip it is:\n"
               "     scope menu S -> 5 (scope) or S -> B (multimeter).");
-            tex_reflow(lane, m[lane]);
+            tex_reflow(chip, m[chip]);
         }
         else if (!(m[0] & (m[1] | m[3])) && !(m[2] & (m[1] | m[3])) && m[0] == m[2] && m[1] == m[3]) {
             int b;
@@ -1330,8 +1331,8 @@ void verdict(void)
     }
     if ((common || tex_explained_by_fb()) &&
         ((R.texdata.ran && !R.texdata.pass) || (R.tmuconst.ran && !R.tmuconst.pass)))
-        D("The texture / TMU failures show the SAME lanes and bits as the frame\n"
-          "     buffer: one common cause (%s). %s\n", rp_readpath()
+        D("The texture / TMU failures show the SAME bits in the same places as the\n"
+          "     frame buffer: one common cause (%s). %s\n", rp_readpath()
               ? "the LFB read path: the TMU output\n"
                 "     is read back through it"
               : "the CPU write path, or the frame buffer the\n"
@@ -1342,7 +1343,7 @@ void verdict(void)
               : "TMU and texture memory are not\n     proven faulty.");
     if (R.texgood.ran && !R.texgood.pass)
         D("Texture memory is wrong even where it is read back through GOOD frame\n"
-          "     buffer bits (%lu texels; bits per texel lane %04x %04x %04x %04x): a\n"
+          "     buffer bits (%lu texels; bits per texture bank %04x %04x %04x %04x): a\n"
           "     texture-side fault of its own, besides the frame buffer one.\n",
           R.txg_err, R.txg_xor[0], R.txg_xor[1], R.txg_xor[2], R.txg_xor[3]);
     if (R.tx_up == TXU_WORKS || R.tx_up == TXU_MOSTLY)
@@ -1762,14 +1763,14 @@ static void vcheck(int p)
                 FxU16 g = (FxU16)(l ? d >> 16 : d), w = sh_px[y][x + l];
                 if (!sh_ok[y][x + l]) continue;
                 n++;
-                if (g != w) { e++; xm[(x + l) & 3] |= (FxU16)(g ^ w); }
+                if (g != w) { e++; xm[px_chip(0, x + l, y)] |= (FxU16)(g ^ w); }
             }
         }
     if (logf) {
         fprintf(logf, "-- pattern %d (%s): ", p, pat_name[p]);
         if (p == 7) fprintf(logf, "triangle not checked (FBI-drawn, dithered); labels: ");
         fprintf(logf, "read back %lu of %lu pixels wrong", e, n);
-        if (e) fprintf(logf, ", wrong bits per lane %04x %04x %04x %04x", xm[0], xm[1], xm[2], xm[3]);
+        if (e) fprintf(logf, ", wrong bits FB-A..D %04x %04x %04x %04x", xm[0], xm[1], xm[2], xm[3]);
         fprintf(logf, "\n");
         fflush(logf);
     }
@@ -1869,11 +1870,11 @@ static void loop_count(unsigned long n)
     con_text(0, con_rows() - 1, A_INFO, b);
 }
 
-static FxU16 g_lane_val[4];
-static FxU16 gen_lane(FxU32 addr, int s, int t, void *ctx)
+static FxU16 g_bank_val[4];
+static FxU16 gen_bank(FxU32 addr, int s, int t, void *ctx)
 {
     (void)addr; (void)ctx;
-    return g_lane_val[tex_bank(s, t)];            /* 2.10: banks, not s mod 4 */
+    return g_bank_val[tex_bank(s, t)];            /* 2.10: banks, not s mod 4 */
 }
 
 /* 2.13: which texture DRAM is bank N, with a multimeter instead of a scope.
@@ -1897,14 +1898,14 @@ static void tex_bank_level(void)
     for (;;) {
         unsigned long n = 0;
         int i, bad = 0;
-        memset(g_lane_val, 0, sizeof(g_lane_val));
-        g_lane_val[bank] = 0xFFFF;
-        if (!tex_write_block(0, 0, 0, 256, 256, gen_lane, NULL)) {
+        memset(g_bank_val, 0, sizeof(g_bank_val));
+        g_bank_val[bank] = 0xFFFF;
+        if (!tex_write_block(0, 0, 0, 256, 256, gen_bank, NULL)) {
             out("FIFO stuck - TMU not accepting writes.\n"); recover(); return;
         }
         tex_render_block(0, SST_RGB565 | SST_TC_REPLACE | SST_TCA_REPLACE, 0, 0, 256, 256);
         read_block(0, 0, 256, 16, px);
-        for (i = 0; i < 256 * 16; i++) if (px[i] != g_lane_val[tex_bank(i & 255, i >> 8)]) bad++;
+        for (i = 0; i < 256 * 16; i++) if (px[i] != g_bank_val[tex_bank(i & 255, i >> 8)]) bad++;
         sprintf(b, "  bank %d is HIGH now  (%s)", bank, txchip(bank));
         con_fill(0, 13, 80, A_NORM, ' '); con_fill(0, 14, 80, A_NORM, ' ');
         con_text(0, 13, A_TITLE, b);
@@ -1922,10 +1923,76 @@ static void tex_bank_level(void)
     }
 }
 
+/* 2.17: which frame buffer DRAM is FB-A, B, C or D, with a multimeter. The
+   pixels of one chip in ONE tile (64 x 16 pixels) are FFFF, the other chip's
+   0000, and the FBI reads and rewrites only that tile without a pause. The
+   data pins of that one chip are high then, all others low. Keys A-D change
+   the chip while the probe stays where it is. (CPU reads are no use here: the
+   FBI is idle most of the time then, and so are the lines.) */
+static void fb_chip_level(void)
+{
+    int chip = 0, k, x, y, x0;
+    char b[90];
+    loop_banner("FB chip level (multimeter, DC volts)",
+        "All pixels of ONE frame buffer DRAM are 1, all others 0, and the FBI reads and\n"
+        "rewrites them without a pause. Black probe on GND, red probe on a DATA pin of\n"
+        "a frame buffer DRAM: the chip that reads clearly higher is the one shown below\n"
+        "(measured on one card: about 4.6 V, the others below 0.4 V).\n"
+        "Safest pins: 3, 4, 8 or 9 (their neighbours are data pins of the same level).\n"
+        "NOT 1, 6 or 20: they are +5 V. Leave the probe where it is and press\n"
+        "A, B, C, D to change the chip, 0 = all chips low; ESC ends.\n"
+        "Then store the names with S -> L, or choose the card in menu C (W).");
+    layout_800();
+    for (;;) {
+        unsigned long n = 0;
+        int bad = 0, pass;
+        FxU32 v = chip == 4 ? 0 : (chip & 1) ? 0xFFFF0000UL : 0xFFFFUL;
+        x0 = 0;
+        if (chip < 4 && (px_chip(0, 0, 0) ^ chip) & 2) x0 = 64;
+        lfb_mode_rw(0, 0);
+        for (y = 0; y < 16; y++)
+            for (x = x0; x < x0 + 64; x += 2) lfb_wr32(x, y, v);
+        for (pass = 0; pass < 2; pass++) {              /* before and after rewriting */
+            if (pass) r_rewrite_block(0, x0, 0, 64, 16, 200);
+            lfb_mode_rw(0, 0);
+            for (y = 0; y < 16; y++)
+                for (x = x0; x < x0 + 64; x += 2) if (lfb_rd32(x, y) != v) bad++;
+        }
+        if (chip < 4) sprintf(b, "  %s is HIGH now", fb_name(chip));
+        else strcpy(b, "  all chips are LOW now");
+        con_fill(0, 14, 80, A_NORM, ' '); con_fill(0, 15, 80, A_NORM, ' ');
+        con_text(0, 14, A_TITLE, b);
+        if (bad) sprintf(b, "  check: %d words read back wrong - do not trust the levels", bad);
+        else strcpy(b, "  check: the pixels read back as they should, before and after");
+        con_text(0, 15, bad ? A_FAIL : A_PASS, b);
+        while (!kbhit()) {
+            r_rewrite_block(0, x0, 0, 64, 16, 500);
+            if ((++n & 15) == 0) loop_count(n);
+            if (R.hung) break;
+        }
+        if (R.hung) break;
+        k = wait_key();
+        if (k >= 'a' && k <= 'd') chip = k - 'a';
+        else if (k >= 'A' && k <= 'D') chip = k - 'A';
+        else if (k == '0') chip = 4;
+        else break;
+    }
+    hw_reinit();
+}
+
+/* a key A-D = frame buffer DRAM 0-3, -1 = another key */
+static int ask_fb_chip(void)
+{
+    int k;
+    out("\n  Which frame buffer DRAM: A, B, C or D (FB-A = FB_DATA 0-15 ...) ? ");
+    k = wait_key() | 32;
+    return k >= 'a' && k <= 'd' ? k - 'a' : -1;
+}
+
 void scope_menu(void)
 {
     for (;;) {
-        int k, lane = 0;
+        int k, sel = 0;
         unsigned long n = 0;
         FxU32 cfg;
         FxU16 px[16];
@@ -1934,14 +2001,15 @@ void scope_menu(void)
         out("  1  TMU render loop     - FT + TF bus and TMU clock busy (config readback)\n"
             "  2  Texture write loop  - FT bus + texture DRAM data toggling 5555/AAAA\n"
             "  3  Frame buffer loop   - FB DRAM data + address lines toggling\n"
-            "  4  FB lane identify    - only one 16-bit lane toggles: find the chip\n"
+            "  4  FB chip identify    - only one frame buffer chip toggles: find it (scope)\n"
             "  5  TEX bank identify   - only one texture bank toggles: find the chip\n"
             "  B  TEX bank level      - one texture bank all 1s, the rest 0: multimeter\n"
+            "  C  FB chip level       - one frame buffer chip all 1s, the rest 0: multimeter\n"
             "  6  Clock idle          - just hold the clock (measure TMU pin 186)\n"
             "  7  Set clock 16 MHz    8  Set clock 50 MHz\n"
             "  9  LIVE frame buffer error monitor (beeps on errors: heat/cool/press)\n"
-            "  0  Single-bit toggle: one bit of one buffer + pixel parity only\n"
-            "  L  Store lane -> chip numbers (unknown cards), saved in MOJO2.CFG\n"
+            "  0  Single-bit toggle: one data line of one frame buffer chip only\n"
+            "  L  Store which chip is FB-A .. FB-D (unknown cards), saved in MOJO2.CFG\n"
             "  ESC  back\n");
         k = wait_key();
         if (k == 27) return;
@@ -1951,11 +2019,11 @@ void scope_menu(void)
         if (k == '9') { live_monitor(); continue; }
         if (k == 'l' || k == 'L') {
             int l2;
-            out("\n  Physical position (1-9) of the frame buffer chip for each lane,\n"
+            out("\n  Physical position (1-9) of the frame buffer chips FB-A .. FB-D,\n"
                 "  counted the way you count them on the board (0 = unknown):\n");
             for (l2 = 0; l2 < 4; l2++) {
                 int ch;
-                out("  lane %d -> chip ? ", l2);
+                out("  FB-%c = chip ? ", 'A' + l2);
                 ch = wait_key();
                 g_fbname[l2][0] = (char)((ch >= '1' && ch <= '9') ? ch : 0);
                 g_fbname[l2][1] = 0;
@@ -1970,27 +2038,26 @@ void scope_menu(void)
             continue;
         }
         if (k == '0') {
-            int bufsel, par, bit;
-            out("\n  Buffer: F = front, B = back ? ");
-            bufsel = wait_key(); bufsel = (bufsel == 'b' || bufsel == 'B');
-            out("%s\n  Pixel: E = even, O = odd ? ", bufsel ? "back" : "front");
-            par = wait_key(); par = (par == 'o' || par == 'O');
-            out("%s\n  Bit 0-15 (type two digits, e.g. 07) ? ", par ? "odd" : "even");
+            int chip, bit;
+            char nm[80];
+            chip = ask_fb_chip();
+            if (chip < 0) continue;
+            out("%c\n  Bit 0-15 (type two digits, e.g. 07) ? ", 'A' + chip);
             bit = (wait_key() - '0') * 10; bit += wait_key() - '0';
             if (bit < 0 || bit > 15) continue;
-            loop_banner("Single-bit toggle", "Only this bit toggles 0/1; every other data bit stays 0.\n"
-                        "On the data line of that bit: the FBI pin and the DRAM pins on that\n"
-                        "line should all show the square wave. A pin that stays flat or shows\n"
-                        "a weak/odd level is the broken joint.");
-            out("\n  %s buffer, %s pixels, bit %d  (= 32-bit word bit %d)\n",
-                bufsel ? "back" : "front", par ? "odd" : "even", bit, bit + (par ? 16 : 0));
-            bit_toggle(bufsel, par, bit);
+            loop_banner("Single-bit toggle", "Only this data line toggles 0/1; every other data bit stays 0.\n"
+                        "Its FBI pin and its DRAM pin should both show the square wave. A pin\n"
+                        "that stays flat or shows a weak/odd level is the broken joint.");
+            fb_dq_name(chip, bit, nm);
+            out("\n  %s\n", nm);
+            bit_toggle(chip, bit);
             continue;
         }
-        if (k == '4' || k == '5') {
-            out("\n  Which lane (0-3)? ");
-            lane = wait_key() - '0';
-            if (lane < 0 || lane > 3) continue;
+        if (k == '4' && (sel = ask_fb_chip()) < 0) continue;
+        if (k == '5') {
+            out("\n  Which bank (0-3)? ");
+            sel = wait_key() - '0';
+            if (sel < 0 || sel > 3) continue;
         }
         r_reset_state();
         switch (k) {
@@ -2000,13 +2067,13 @@ void scope_menu(void)
             while (!kbhit()) { read_tmu_config(g_tmuInit1, &cfg, px, 0); if ((++n & 63) == 0) loop_count(n); }
             break;
         case '2':
-            loop_banner("Texture write loop", "Probe: FT bus, TMU DRAM data pins (all lanes 5555/AAAA).");
+            loop_banner("Texture write loop", "Probe: FT bus, TMU DRAM data pins (all banks 5555/AAAA).");
             tex_cfg_mem(R.tex_mb ? R.tex_mb : 2);
             while (!kbhit()) {
-                g_lane_val[0] = g_lane_val[2] = 0x5555; g_lane_val[1] = g_lane_val[3] = 0xAAAA;
-                tex_write_block(0, 0, 0, 256, 2, gen_lane, NULL);
-                g_lane_val[0] = g_lane_val[2] = 0xAAAA; g_lane_val[1] = g_lane_val[3] = 0x5555;
-                tex_write_block(0, 0, 0, 256, 2, gen_lane, NULL);
+                g_bank_val[0] = g_bank_val[2] = 0x5555; g_bank_val[1] = g_bank_val[3] = 0xAAAA;
+                tex_write_block(0, 0, 0, 256, 2, gen_bank, NULL);
+                g_bank_val[0] = g_bank_val[2] = 0xAAAA; g_bank_val[1] = g_bank_val[3] = 0x5555;
+                tex_write_block(0, 0, 0, 256, 2, gen_bank, NULL);
                 if ((++n & 15) == 0) loop_count(n);
                 if (g_fifo_stuck) { out("FIFO stuck - TMU not accepting writes.\n"); recover(); break; }
             }
@@ -2026,18 +2093,20 @@ void scope_menu(void)
             }
             break;
         case '4':
-            loop_banner("FB lane identify", "Only lane N toggles 0000/FFFF, the other 3 lanes stay 0000.\n"
-                        "The DRAM whose data pins toggle is lane N.");
+            loop_banner("FB chip identify", "Only the pixels of one frame buffer DRAM toggle 0000/FFFF, the others\n"
+                        "stay 0000. The DRAM whose data pins toggle is the one you chose.\n"
+                        "(With a multimeter instead of a scope: S -> C.)");
+            out("\n  %s\n", fb_name(sel));
+            r_fill(0, 0, 640, 480, 0x000000, 0);
             lfb_mode_rw(0, 0);
             ISET(sst->fbzMode, SST_RGBWRMASK | SST_DRAWBUFFER_FRONT);
             while (!kbhit()) {
-                int x, y;
-                FxU16 v[4] = { 0, 0, 0, 0 };
-                v[lane] = (n & 1) ? 0xFFFF : 0x0000;
+                int x, y, tx;
+                FxU32 v = (n & 1) ? ((sel & 1) ? 0xFFFF0000UL : 0xFFFFUL) : 0;
                 for (y = 0; y < 480; y += 3)
-                    for (x = 0; x < 640; x += 4) {
-                        lfb_wr32(x, y, (FxU32)v[0] | ((FxU32)v[1] << 16));
-                        lfb_wr32(x + 2, y, (FxU32)v[2] | ((FxU32)v[3] << 16));
+                    for (tx = 0; tx < 640; tx += 64) {
+                        if ((px_chip(0, tx, y) ^ sel) & 2) continue;
+                        for (x = tx; x < tx + 64; x += 2) lfb_wr32(x, y, v);
                     }
                 if ((++n & 3) == 0) loop_count(n);
             }
@@ -2048,15 +2117,18 @@ void scope_menu(void)
                         "put its U-number into MOJO2.CFG, TEXCHIP=b0,b1,b2,b3 (e.g. U1,U2,U3,U4).");
             tex_cfg_mem(R.tex_mb ? R.tex_mb : 2);
             while (!kbhit()) {
-                memset(g_lane_val, 0, sizeof(g_lane_val));
-                g_lane_val[lane] = (n & 1) ? 0xFFFF : 0x0000;
-                tex_write_block(0, 0, 0, 256, 4, gen_lane, NULL);
+                memset(g_bank_val, 0, sizeof(g_bank_val));
+                g_bank_val[sel] = (n & 1) ? 0xFFFF : 0x0000;
+                tex_write_block(0, 0, 0, 256, 4, gen_bank, NULL);
                 if ((++n & 15) == 0) loop_count(n);
                 if (g_fifo_stuck) { out("FIFO stuck - TMU not accepting writes.\n"); recover(); break; }
             }
             break;
         case 'b': case 'B':
             tex_bank_level();
+            continue;
+        case 'c': case 'C':
+            fb_chip_level();
             continue;
         case '6':
             loop_banner("Clock idle", "The graphics clock keeps running. TMU pin 186 should show it.");
@@ -2118,7 +2190,7 @@ static void draw_menu(void)
     }
 #undef MI
     con_text(2, y, A_KEY, "V"); con_text(6, y++, A_MENU, "Visual test patterns on the monitor (DAC, video, TMU picture)");
-    con_text(2, y, A_KEY, "S"); con_text(6, y++, A_MENU, "Scope / meter loops, find the chip of a lane or bank, clock");
+    con_text(2, y, A_KEY, "S"); con_text(6, y++, A_MENU, "Scope / meter loops, find a memory chip, clock");
     con_text(2, y, A_KEY, "R"); con_text(6, y++, A_MENU, "Summary and diagnosis");
     con_text(2, y, A_KEY, "L");
     if (log_ok()) con_text(6, y++, A_MENU, "View MOJO2.LOG");
@@ -2157,9 +2229,9 @@ static int parse_sim(const char *s)
         { "tfbit", SIM_TFBIT, 1, { 15 } }, { "ftbit", SIM_FTBIT, 1, { 31 } },
         { "texlane", SIM_TEXLANE, 2, { 3, 15 } }, { "texaddr", SIM_TEXADDR, 1, { 20 } },
         { "texshort", SIM_TEXSHORT, 3, { 3, 15, 15 } },
-        { "fblane", SIM_FBLANE, 2, { 3, 15 } }, { "fbaddr", SIM_FBADDR, 1, { 9 } },
+        { "fbchip", SIM_FBCHIP, 2, { 3, 15 } }, { "fbaddr", SIM_FBADDR, 1, { 9 } },
         { "bridge", SIM_BRIDGE, 2, { 31, 31 } }, { "fbstuck", SIM_FBSTUCK, 1, { 15 } },
-        { "lanebridge", SIM_LANEBRIDGE, 3, { 3, 7, 15 } }, { "pciwr", SIM_PCIWR, 1, { 31 } },
+        { "chipbridge", SIM_CHIPBRIDGE, 3, { 1, 1, 15 } }, { "pciwr", SIM_PCIWR, 1, { 31 } },
         { "fbiwr", SIM_FBIWR, 3, { 31, 31, 2 } }, { "rdpath", SIM_RDPATH, 2, { 31, 31 } },
         { "dqleak", SIM_DQLEAK, 3, { 15, 15, 15 } }, { "dqdet", SIM_DQDET, 3, { 15, 15, 15 } },
         { "hang", SIM_HANG, 1, { 10 } } };
@@ -2203,10 +2275,11 @@ static void usage(void)
            "  /SIM:name[:a[:b]]  simulate a fault to see what MOJO2 reports:\n"
            "     tmudead, tfbit:<bit>, ftbit:<bit>, texlane:<bank>:<bit>,\n"
            "     texshort:<bank>:<bit>:<bit>,\n"
-           "     texaddr:<17-20>, fblane:<lane>:<bit>, fbaddr:<ybit>, cfgnoise,\n"
-           "     bridge:<ad>:<ad>, fbstuck:<bit>, lanebridge:<l>:<l>:<bit>, pciwr:<ad>,\n"
+           "     texaddr:<17-20>, fbchip:<0-3>:<bit>, fbaddr:<ybit>, cfgnoise,\n"
+           "     bridge:<ad>:<ad>, fbstuck:<bit>, pciwr:<ad>,\n"
+           "     chipbridge:<0 FB-A+B|1 FB-C+D>:<0 leak|1 short>:<bit>,\n"
            "     fbiwr:<ad>:<ad>:<0 lfb+tex|1 16-bit only|2 all fifo>,\n"
-           "     dqleak:<lanemask>:<bit>:<bit>, dqdet:<lanemask>:<bit>:<bit>,\n"
+           "     dqleak:<chipmask>:<bit>:<bit>, dqdet:<chipmask>:<bit>:<bit>,\n"
            "     rdpath:<ad>:<ad>, hang:<section 4-10> (the card stops answering)\n\n"
            "Run from plain DOS (no EMM386, no Windows). MOJO2.EXE needs no other file.\n");
 }

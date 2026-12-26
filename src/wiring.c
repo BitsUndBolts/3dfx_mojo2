@@ -3,7 +3,7 @@
  *
  * Copyright (c) 2026 BitsUndBolts, MIT License (see LICENSE).
  *
- * MOJO2 measures lanes (frame buffer) and banks (texture memory). This file
+ * MOJO2 measures chips (frame buffer) and banks (texture memory). This file
  * turns them into chip names and pins with the wiring table of the card that
  * was chosen (menu C, or CARD= in MOJO2.CFG). The tables are generated from
  * docs/wiring/ by docs/boardview/build.py.
@@ -12,14 +12,14 @@
  *   1. the table, when that part of it was confirmed on a card
  *   2. what the owner found with the scope menu (FBCHIP= / TEXCHIP=)
  *   3. the table, when it is only assumed: the name gets a '?' or "(likely)"
- *   4. no name: "lane-1 chip", "bank-0 chip"
+ *   4. no name: "FB-B", "bank-0 chip"
  */
 #include "mojo2.h"
 
 typedef struct {
     const char *key, *name;
     int traced;                      /* 1 = measured on a real card, 0 = assumed */
-    const char *fb[4], *tx[4];       /* chip of FB lane 0-3 / TMU data group 0-3 */
+    const char *fb[4], *tx[4];       /* frame buffer DRAM 0-3 / TMU data group 0-3 */
     unsigned char fbpin[64], txpin[64];
 } CardWiring;
 
@@ -64,9 +64,9 @@ static int digits(const char *s)
 /* an owner's entry: a name (U9) or a position counted on the board (3) */
 static void own_name(char *o, const char *s) { sprintf(o, digits(s) ? "chip %s" : "%s", s); }
 
-/* ---------------- frame buffer: lane 0-3 ---------------- */
-int fb_fbi_pin(int lane, int bit) { return w_fbi_pin[(lane & 3) * 16 + (bit & 15)]; }
-int fb_dq_pin(int lane, int bit) { return w_card[g_card].fbpin[(lane & 3) * 16 + (bit & 15)]; }
+/* ---------------- frame buffer: chip 0-3 = FB-A .. FB-D (px_chip) ---------------- */
+int fb_fbi_pin(int chip, int bit) { return w_fbi_pin[(chip & 3) * 16 + (bit & 15)]; }
+int fb_dq_pin(int chip, int bit) { return w_card[g_card].fbpin[(chip & 3) * 16 + (bit & 15)]; }
 
 static int io_of_pin(int pin)                /* SOJ-40 256K x 16: pin -> I/O number */
 {
@@ -75,44 +75,52 @@ static int io_of_pin(int pin)                /* SOJ-40 256K x 16: pin -> I/O num
     for (i = 0; i < 16; i++) if (dq[i] == pin) return i;
     return -1;
 }
-int fb_io(int lane, int bit) { return io_of_pin(fb_dq_pin(lane, bit)); }
+int fb_io(int chip, int bit) { return io_of_pin(fb_dq_pin(chip, bit)); }
 
 /* 0 = the chip has no name yet, 1 = a name that is only assumed, 2 = sure */
-int fbchip_sure(int lane)
+int fbchip_sure(int chip)
 {
-    lane &= 3;
-    if (card_traced() || g_fbname[lane][0]) return 2;
+    chip &= 3;
+    if (card_traced() || g_fbname[chip][0]) return 2;
     return card_known() ? 1 : 0;
 }
 
-const char *fbchip(int lane)
+const char *fbchip(int chip)
 {
     char *b = slot();
-    lane &= 3;
-    if (card_traced()) strcpy(b, w_card[g_card].fb[lane]);
-    else if (g_fbname[lane][0]) own_name(b, g_fbname[lane]);
-    else if (card_known()) sprintf(b, "%s?", w_card[g_card].fb[lane]);
-    else sprintf(b, "lane-%d chip", lane);
+    chip &= 3;
+    if (card_traced()) strcpy(b, w_card[g_card].fb[chip]);
+    else if (g_fbname[chip][0]) own_name(b, g_fbname[chip]);
+    else if (card_known()) sprintf(b, "%s?", w_card[g_card].fb[chip]);
+    else sprintf(b, "FB-%c", 'A' + chip);
+    return b;
+}
+
+/* "FB-A (U9)", or "FB-A" while the chip has no name */
+const char *fb_name(int chip)
+{
+    char *b = slot();
+    chip &= 3;
+    sprintf(b, "FB-%c", 'A' + chip);
+    if (fbchip_sure(chip)) sprintf(b + 4, " (%s)", fbchip(chip));
     return b;
 }
 
 /* "FB_DATA_23: FBI pin 53, DRAM FB-B (U10) pin 10 = I/O7"; FB-A..D is the
    chip's name in NETLIST.TXT and in the board view */
-void fb_dq_name(int lane, int bit, char *buf)
+void fb_dq_name(int chip, int bit, char *buf)
 {
-    lane &= 3; bit &= 15;
-    sprintf(buf, "FB_DATA_%d: FBI pin %d, DRAM FB-%c", lane * 16 + bit, fb_fbi_pin(lane, bit), 'A' + lane);
-    if (fbchip_sure(lane)) sprintf(buf + strlen(buf), " (%s)", fbchip(lane));
-    sprintf(buf + strlen(buf), " pin %d = I/O%d", fb_dq_pin(lane, bit), fb_io(lane, bit));
+    chip &= 3; bit &= 15;
+    sprintf(buf, "FB_DATA_%d: FBI pin %d, DRAM FB-%c", chip * 16 + bit, fb_fbi_pin(chip, bit), 'A' + chip);
+    if (fbchip_sure(chip)) sprintf(buf + strlen(buf), " (%s)", fbchip(chip));
+    sprintf(buf + strlen(buf), " pin %d = I/O%d", fb_dq_pin(chip, bit), fb_io(chip, bit));
 }
 
-void fb_dq_short(int lane, int bit, char *buf)
+void fb_dq_short(int chip, int bit, char *buf)
 {
-    char c[24];
-    lane &= 3;
-    if (fbchip_sure(lane)) strcpy(c, fbchip(lane)); else sprintf(c, "FB-%c", 'A' + lane);
-    sprintf(buf, "lane %d bit %d = FBI pin %d / %s pin %d", lane, bit, fb_fbi_pin(lane, bit), c,
-            fb_dq_pin(lane, bit));
+    chip &= 3;
+    sprintf(buf, "%s bit %d = FBI pin %d / DRAM pin %d", fb_name(chip), bit, fb_fbi_pin(chip, bit),
+            fb_dq_pin(chip, bit));
 }
 
 /* ---------------- texture memory: bank 0-3 ---------------- */

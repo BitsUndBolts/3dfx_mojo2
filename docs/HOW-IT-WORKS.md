@@ -38,18 +38,32 @@ flowchart LR
   directly.
 - The **RAMDAC** turns pixels into VGA. On ICS5342 boards it also generates the
   FBI/TMU graphics clock (16 MHz during init, 50 MHz in games).
-- Both memories are **64 bits wide = 4 chips x 16 bits**. In the frame buffer
-  MOJO2 calls each 16-bit slice a **lane**: lane = pixel column `x mod 4`, one
-  DRAM chip each.
+- Both memories are **4 chips x 16 bits**. The frame buffer is made of **tiles of
+  64 x 16 pixels**. One tile lives in two chips: the even pixels in one, the odd
+  pixels in the other. The next tile lives in the other two chips. MOJO2 calls the
+  chips **FB-A to FB-D**, the names used in `NETLIST.TXT` and the board view:
+
+  | Chip | Data lines | Pixels it holds |
+  |---|---|---|
+  | FB-A | FB_DATA_0-15 | even, in every other tile |
+  | FB-B | FB_DATA_16-31 | odd, same tiles as FB-A |
+  | FB-C | FB_DATA_32-47 | even, in the tiles between |
+  | FB-D | FB_DATA_48-63 | odd, same tiles as FB-C |
+
+  In the Z buffer the two pairs are swapped. This was measured on the 3dfx reference
+  card (`S` → `C` in the scope menu shows it with a multimeter), not yet with the
+  DRAM banking of a 4 MB card. Up to 2.16 MOJO2 took the pixel column `x mod 4` for
+  the chip and called it a **lane**. That was wrong: lanes 0 and 2 are the same chips,
+  and so are lanes 1 and 3. Older logs still use the word.
 - Texture memory is split differently: the TMU reads the four texels of a
   bilinear 2x2 footprint in one cycle, so it is **interleaved by texel parity**.
   MOJO2 calls each chip a **bank**: bank = `(s odd) + 2 x (t odd)`, so bank 0
   holds every texel with s even and t even.
-- The CPU writes **32 bits = two 16-bit pixels** per PCI write. Lanes 0+2 travel
-  in the low half (AD0-15), lanes 1+3 in the high half (AD16-31). So **bit n of
-  lanes 1+3 = PCI AD(n+16)**. The same bit failing on lanes 1 and 3 can be one PCI
-  line, or two DRAM chips with the same problem, and MOJO2 has tests to tell
-  these apart.
+- The CPU writes **32 bits = two 16-bit pixels** per PCI write. Even pixels (FB-A,
+  FB-C) travel in the low half (AD0-15), odd pixels (FB-B, FB-D) in the high half
+  (AD16-31). So **bit n of FB-B and FB-D = PCI AD(n+16)**. The same bit failing in
+  FB-B and FB-D can be one PCI line, or two DRAM chips with the same problem, and
+  MOJO2 has tests to tell these apart.
 
 ## What MOJO2 tests
 
@@ -59,10 +73,10 @@ flowchart LR
 | 2 | Init | 3dfx `sst1InitRegisters`, FBI revision, DAC type, **graphics clock read back from the DAC PLL**, 3dfx memory sizing (5 tries, every check pixel shown) |
 | 3 | DAC bus | Walking 1/0 through two RAMDAC registers (address + pixel read mask) and, on ICS5342, its PLL defaults: D0-D7 between FBI and DAC. Only bits wrong in both registers count as a line fault; one odd register (seen once on the Monster 3D) gives a [WARN], not a FAIL |
 | 3b | PCI lines | AD2-AD27 written to and read back from an FBI register (no memory, no TMU) |
-| 4 | Frame buffer | Data lines per lane, a unique value in every pixel of front and back buffer (aliasing → address line), an error map, lane interaction, **gate analysis**, and **"memory or PCI write path?"** |
+| 4 | Frame buffer | Data lines per DRAM chip, a unique value in every pixel of front and back buffer (aliasing → address line), an error map, line interaction, **gate analysis**, and **"memory or PCI write path?"** |
 | 4b | Write path map | The same random data written as 565, 555 and 888 pixels, colour registers sent through the PCI FIFO, and FBI-drawn colour bands checked against exact values: **where** CPU data gets corrupted |
-| 4c | Read path | One random frame written once, read 4 times and read again through the FBI's own word swap / byte swizzle, then every 16-bit value once in a failing lane: **stored wrong or read back wrong**, and is it random or decided by the data? |
-| 4d | Whole frame buffer | Every cell of **all** the frame buffer memory (1, 2 or 4 MB): front, back and Z/aux buffer each take a third of the memory and are all written before anything is read back, so a missing or unselected bank shows as aliasing. Errors per 512 KB of address and per lane |
+| 4c | Read path | One random frame written once, read 4 times and read again through the FBI's own word swap / byte swizzle, then every 16-bit value once in a failing chip: **stored wrong or read back wrong**, and is it random or decided by the data? |
+| 4d | Whole frame buffer | Every cell of **all** the frame buffer memory (1, 2 or 4 MB): front, back and Z/aux buffer each take a third of the memory and are all written before anything is read back, so a missing or unselected bank shows as aliasing. Errors per 512 KB of address and per chip |
 | 5 | FBI render | Fast fill, flat triangles, Gouraud ramp, the dither table 3dfx's code needs to read the TMU |
 | 6 | TMU link | Does the TMU answer? All-0 / all-1 constants (TF bus, no texture RAM), config readback with 3dfx's own method |
 | 7 | Texture RAM | 3dfx sizing, data lines per DRAM bank, unique value in every texel, texture drawn shifted by one pixel (texel side or frame buffer side?). With a faulty frame buffer: every block is drawn at x=0 **and** x=1 and judged only on frame buffer bits that work, so texture memory is still verified completely. **Shorted data pins:** every wrong bit is compared with the other bits of its own texel (same chip) and of the other three texels of its 2x2 footprint (the other chips); a pair that explains 98 % of the errors is rewritten once to see how it reads (1 wins, 0 wins, one copies the other) and is reported with the DRAM pin numbers |
@@ -75,33 +89,33 @@ flowchart LR
 - **Bridge detection.** For every wrong word MOJO2 checks which *other* bit of
   the written word the wrong bit copied. "Bit 23 copies bit 19" every time means
   two lines leak into each other.
-- **Lane interaction.** For a failing bit, MOJO2 builds a 2×2 table: written
-  0/1 against another bit being 0/1, across all 64 bits of the memory word. "A 1
-  only fails next to a 0" means the two lines are shorted and 0 wins. Data stored
-  in one chip cannot depend on another chip, so a dependence on another lane is
-  always a wiring problem.
-- **Error map.** Errors in one buffer and one pixel parity only point to one DRAM
-  chip or pin, not the shared bus.
+- **Line interaction.** For a failing bit, MOJO2 builds a 2×2 table: written
+  0/1 against another bit being 0/1, across the 32 bits that are on the memory
+  lines together (one word = two chips). "A 1 only fails next to a 0" means the two
+  lines are shorted and 0 wins. Data stored in one chip cannot depend on another
+  chip, so a bit that follows the other chip's data is always a wiring problem.
+- **Error map.** Errors in one chip but only in one of the two buffers: both use the
+  same data lines at other addresses, so a part of that DRAM is bad, not its line.
 - **Memory or write path?** (section 4, end) The same rows are written:
   - by the CPU with 0 and with 1 PCI write wait state (what
     `SET SST_SLOWPCIWR=1` does)
   - by the CPU with constant `FFFF`
   - by the CPU one write at a time (a read after every write, so nothing goes
     back to back)
-  - by the **FBI itself**: stripes where all lanes are equal, and Gouraud ramps
-    where the four lanes of a memory word differ
+  - by the **FBI itself**: stripes where both pixels of a word are equal, and Gouraud
+    ramps where they differ
 
   Reading the result:
   - Errors vanish with a wait state → a slow PCI line.
   - CPU data fails, FBI data is clean → the CPU write path.
   - FBI ramps fail but stripes don't → the FBI→DRAM data lines are disturbed
     while a word is written.
-  The stripes are drawn twice (the second time inverted), so every lane
+  The stripes are drawn twice (the second time inverted), so every pixel
   holds 1s once.
 - **Gate analysis** (section 4). For each failing bit, only the writes where it
   *can* fail are kept, and MOJO2 looks for the condition that changes its error
-  rate most: another data bit of the memory word, a bit of the *previous* CPU
-  write, or an address bit (x, y, buffer). A third data line points at where the
+  rate most: another data bit of the memory word, a bit of the word next to it, a
+  bit of the *previous* CPU write, or an address bit (x, y, buffer). A third data line points at where the
   lines meet; the previous write points at charge left on a bus line; an address
   bit points at a DRAM address line or region.
 - **Write path map** (section 4b). In 565 each PCI AD line lands on the same bit
@@ -113,9 +127,9 @@ flowchart LR
     same line, the copper between slot and FBI carries it fine.
   - error only in **565/555**, not in 888 → the FBI's 16-bit pixel-pair path.
   - error stays on the **same memory bit** → memory side; FBI-drawn bands failing
-    on the same lanes → DRAM data bus (pins, traces, chip).
+    in the same chip → DRAM data bus (pins, traces, chip).
 - **Read path** (section 4c). Every other test reads back the same
-  way (32-bit LFB reads, 565), so bit 7 of lanes 1 and 3 *always* returns on
+  way (32-bit LFB reads, 565), so bit 7 of an odd pixel *always* returns on
   AD23. 4b varies the way in; 4c varies the way out. The FBI can swap words or
   bytes on LFB reads (`lfbMode` bits 15 and 16), which brings the same memory bit
   back on another AD line:
@@ -127,19 +141,22 @@ flowchart LR
   The same frame is also read 4 times (forward and backward): a wrong value
   that changes between reads is made on the read; one that is the same every
   time is stored wrong or misread the same way every time.
-- **Value map** (section 4c). Every 16-bit value goes once into a failing lane,
-  the frame is read twice, written again with the other lanes random, and once
-  more as before. The answer to "stuck high, stuck low or random?": stuck (every
-  1 reads 0), random per read, random per write, or **deterministic** (the same
-  values fail every time). For each other bit of the pixel MOJO2 measures how
-  often flipping it changes the result: a partner bit with a 100 % say and
-  nothing else = a hard short; a partner plus many bits with a small say each
-  ("worse when many are 1") = a marginal level, for example a weak driver or a
-  leak plus supply/ground bounce.
+- **Value map** (section 4c). Every 16-bit value goes once into the failing chip,
+  the frame is read twice, written again with the other chip random, once more as
+  before, and once with every value in another place. The answer to "stuck high, stuck
+  low or random?": stuck (every 1 reads 0), random per read, random per write,
+  **decided by the place** (the same cells fail, whatever they hold) or
+  **deterministic** (the same values fail every time, wherever they are). For each
+  other bit of the pixel MOJO2 measures how often flipping it changes the result: a
+  partner bit with a 100 % say and nothing else = a hard short; a partner plus many
+  bits with a small say each ("worse when many are 1") = a marginal level, for example
+  a weak driver or a leak plus supply/ground bounce. Do not use the "deciding bits" of
+  logs from 2.5 to 2.16: there the value was tied to its place on the screen, and what
+  looked like deciding bits was the pattern of the tiles.
 - **Texture shift test** (section 7). The texture is drawn at x = 0 and x = 1.
   Errors that move with the texture were stored wrong (texture write path,
-  texture DRAM); errors that stay on the same screen lanes come from the frame
-  buffer.
+  texture DRAM); errors that stay in the same frame buffer chip come from the
+  frame buffer.
 - **Clock sweep with delay windows** (section 10). After every clock change
   MOJO2 waits, resets the pipeline and does a throw-away TMU read; a clock that
   fails is measured once more (marked `*` when the repeat passed). The
@@ -254,13 +271,13 @@ learn what each fault looks like in the log. The results are then **not real**.
 `tmudead`, `tfbit:<bit>`, `ftbit:<bit>`, `texlane:<bank>:<bit>`,
 `texshort:<bank>:<bit>:<bit>` (two data pins of one texture DRAM shorted, 1 wins),
 `texaddr:<17-20>`,
-`fblane:<lane>:<bit>`, `fbaddr:<ybit>`, `cfgnoise`, `bridge:<a>:<b>`,
-`fbstuck:<bit>`, `lanebridge:<a>:<c>:<bit>`, `pciwr:<ad>`,
+`fbchip:<0-3 = FB-A..D>:<bit>`, `fbaddr:<ybit>`, `cfgnoise`, `bridge:<a>:<b>`,
+`fbstuck:<bit>` (one chip, front buffer only), `chipbridge:<0 = FB-A+B, 1 = FB-C+D>:<0 = leak, 1 = short>:<bit>`, `pciwr:<ad>`,
 `fbiwr:<ad>:<ad>:<mode>` (a fault **inside** the FBI: the 3b register test stays
 clean; mode 0 = LFB and texture data, 1 = 16-bit pixel pairs and texture only,
-2 = everything through the PCI FIFO), `dqleak:<lanemask>:<bit>:<bit>` (DRAM
-side: on the lanes in the mask, one bit follows another for all data, also
-FBI-drawn), `dqdet:<lanemask>:<bit>:<bit>` (the same, but decided by the data:
+2 = everything through the PCI FIFO), `dqleak:<chipmask>:<bit>:<bit>` (DRAM
+side: in the chips of the mask, 1 = FB-A, 2 = FB-B, 4 = FB-C, 8 = FB-D, one bit follows another for all data, also
+FBI-drawn), `dqdet:<chipmask>:<bit>:<bit>` (the same, but decided by the data:
 the bit follows its partner when at least 7 other bits are 1), `rdpath:<ad>:<ad>`
 (inside the FBI on the way **out**: on every LFB read one AD line follows
 another; memory and register reads stay correct), `hang:<section>` (4 to 10, also 4b,

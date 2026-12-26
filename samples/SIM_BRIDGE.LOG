@@ -1,4 +1,4 @@
-MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 9 (3,4) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -28,16 +28,16 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   [INFO] PLL registers read FF: not readable here (emulator) - ignored
   3dfx FBI memory sizing: 2 MB   SLI detect: 0
   5 tries: 4 MB x0  2 MB x5  1 MB x0  0 MB x0
-  3dfx sizing pixels  (wrote -> read twice; 'word' = same 64-bit word)
+  3dfx sizing pixels  (wrote -> read twice; 'near' = pixels next to it)
    4 MB check (Z buffer, upper 2 MB):
-    Z     (128,100) lane 0  dead -> ffff ffff  no     word **** ffff ffff ffff
-    Z     (200,200) lane 0  55aa -> ffff ffff  no     word **** ffff ffff ffff
+    Z     (128,100) FB-C  dead -> ffff ffff  no     near **** ffff ffff ffff
+    Z     (200,200) FB-A  55aa -> ffff ffff  no     near **** ffff ffff ffff
      'no' = normal for a 2 MB frame buffer (no upper 2 MB)
    2 MB check, then 1 MB check:
-    front ( 50,100) lane 2  dead -> dead dead  ok     word 0000 0000 **** 0000
-    back  (178,436) lane 2  aa55 -> aa55 aa55  ok     word 0000 0000 **** 0000
-    front ( 10, 10) lane 2  dead -> dead dead  ok     word 0000 0000 **** 0000
-    front (100,200) lane 0  5a5a -> 5a5a 5a5a  ok     word **** 0000 0000 0000
+    front ( 50,100) FB-A  dead -> dead dead  ok     near 0000 0000 **** 0000
+    back  (178,436) FB-A  aa55 -> aa55 aa55  ok     near 0000 0000 **** 0000
+    front ( 10, 10) FB-A  dead -> dead dead  ok     near 0000 0000 **** 0000
+    front (100,200) FB-C  5a5a -> 5a5a 5a5a  ok     near **** 0000 0000 0000
   [PASS] 3dfx frame buffer sizing found 2 MB
   3dfx texture memory sizing: 2 MB (section 7 tests every texel)
 
@@ -62,78 +62,76 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 
 == 4  Frame buffer memory (FBI DRAM, 4 chips x 16 bit) =======================
   Layout 800x600, front + back buffer = 1.83 of 2 MB tested through the LFB.
-  'lane' = pixel column x mod 4 = one 16-bit slice of the 64-bit memory bus,
-  normally one DRAM chip. Use the scope menu (lane identify) to see which.
--- data lines: walking 1 / walking 0 per lane, lanes carry different bits
-    lane  bits stuck/reading 0       bits stuck/reading 1      
-          RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB
-     0    ..... ...... .1...  (0008)   ..... ...... .1...  (0008)
-     1    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     2    ..... ...... .1...  (0008)   ..... ...... .1...  (0008)
-     3    ..... ...... .....  (0000)   ..... ...... .....  (0000)
+  Every pixel is counted for the DRAM chip that holds it: FB-A .. FB-D carry
+  FB_DATA 0-15, 16-31, 32-47, 48-63. Scope menu S -> C finds them on a board.
+-- data lines: walking 1 / walking 0 per chip, neighbours carry different bits
+    DRAM chip   bits stuck/reading 0       bits stuck/reading 1      
+                RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB
+    FB-A        ..... ...... .1...  (0008)   ..... ...... .1...  (0008)
+    FB-B        ..... ...... .....  (0000)   ..... ...... .....  (0000)
+    FB-C        ..... ...... .1...  (0008)   ..... ...... .1...  (0008)
+    FB-D        ..... ...... .....  (0000)   ..... ...... .....  (0000)
     (bit 15 left, '.' = good, '1' = wrong.  front+back buffer)
   [FAIL] frame buffer data bits wrong:
-    lanes 0+2, bit(s) 3
+    FB-A + FB-C (every even pixel), bit(s) 3
       -> low half of the 32-bit write: PCI AD bit(s) 3
 -- address lines + every cell: unique value per pixel, then inverted
-    front x=  8 y=  0 expect 9677 got 967f (xor 0008)
-    front x= 10 y=  0 expect 5833 got 583b (xor 0008)
-    front x= 24 y=  0 expect 030f got 0307 (xor 0008)
-    front x= 26 y=  0 expect 64ee got 64e6 (xor 0008)
-    front x= 34 y=  0 expect ee74 got ee7c (xor 0008)
-    front x= 36 y=  0 expect d857 got d85f (xor 0008)
-    front x= 52 y=  0 expect 376e got 3766 (xor 0008)
-    front x= 74 y=  0 expect 1770 got 1778 (xor 0008)
+    front x=  8 y=  0 (FB-A) expect 9677 got 967f (xor 0008)
+    front x= 10 y=  0 (FB-A) expect 5833 got 583b (xor 0008)
+    front x= 24 y=  0 (FB-A) expect 030f got 0307 (xor 0008)
+    front x= 26 y=  0 (FB-A) expect 64ee got 64e6 (xor 0008)
+    front x= 34 y=  0 (FB-A) expect ee74 got ee7c (xor 0008)
+    front x= 36 y=  0 (FB-A) expect d857 got d85f (xor 0008)
+    front x= 52 y=  0 (FB-A) expect 376e got 3766 (xor 0008)
+    front x= 74 y=  0 (FB-C) expect 1770 got 1778 (xor 0008)
     pass 1 (normal) done, errors so far 120137
     pass 2 (inverted) done, errors so far 240252
   [FAIL] 240252 pixel errors.
-    wrong bits per lane (xor):  0008 0000 0008 0000
+    wrong bits per chip FB-A..D (xor):  0008 0000 0008 0000
     error map, 40-row bands top->bottom (. none  o few  # many):
-      front buffer even pixels: ###############   120575 errors  bits 0008
-      front buffer odd  pixels: ...............        0 errors  bits 0000
-      back  buffer even pixels: ###############   119677 errors  bits 0008
-      back  buffer odd  pixels: ...............        0 errors  bits 0000
+      front buffer FB-A: ###############    60251 errors  bits 0008
+      front buffer FB-C: ###############    60324 errors  bits 0008
+      back  buffer FB-A: ###############    59985 errors  bits 0008
+      back  buffer FB-C: ###############    59692 errors  bits 0008
     -> errors follow the data-line faults above
     bit 3 of the 32-bit word takes the value of bit 4 in 240252 of 240252
     errors -> bit 3 is pulled to bit 4: leak/short between these two lines
--- lane interaction: does a failing bit depend on another lane's data?
-    lane 0 bit  3 = lane-0 chip I/O3: wrong in 25.1% of 0s, 25.0% of 1s
-      error rate vs lane 0 bit 4:    other=0   other=1
-                    wrote 0:         0.0%     50.0%
-                    wrote 1:        50.1%      0.0%
-      -> lane 0 bit 3 and lane 0 bit 4 INTERFERE
-         (lane-0 chip I/O3 and lane-0 chip I/O4)
-         (same 32-bit CPU word: PCI AD3 and AD4)
-         errors only where the two differ: the two lines leak / fight
-    lane 2 bit  3 = lane-2 chip I/O3: wrong in 25.0% of 0s, 25.0% of 1s
-      error rate vs lane 2 bit 4:    other=0   other=1
+-- line interaction: does a failing bit depend on another data line?
+    FB-A bit  3 = I/O3: wrong in 25.1% of 0s, 25.0% of 1s
+      error rate vs FB-A bit  4:   other=0   other=1
                     wrote 0:         0.0%     50.1%
-                    wrote 1:        49.9%      0.0%
-      -> lane 2 bit 3 and lane 2 bit 4 INTERFERE
-         (lane-2 chip I/O3 and lane-2 chip I/O4)
-         (same 32-bit CPU word: PCI AD3 and AD4)
+                    wrote 1:        50.0%      0.0%
+      -> FB-A bit 3 and FB-A bit 4 INTERFERE
+         (FB-A I/O3 and FB-A I/O4; also PCI AD3 and AD4 of one write)
+         errors only where the two differ: the two lines leak / fight
+    FB-C bit  3 = I/O3: wrong in 25.0% of 0s, 25.0% of 1s
+      error rate vs FB-C bit  4:   other=0   other=1
+                    wrote 0:         0.0%     50.0%
+                    wrote 1:        50.0%      0.0%
+      -> FB-C bit 3 and FB-C bit 4 INTERFERE
+         (FB-C I/O3 and FB-C I/O4; also PCI AD3 and AD4 of one write)
          errors only where the two differ: the two lines leak / fight
 -- gate: under which condition does a failing bit fail?
     (only writes where the bit CAN fail; the condition that changes the
      error rate most is the line or address that is really involved)
-    lane 0 bit 3 (lane-0 chip, AD3) where it differs from its partner:
-      wrong in 49.9% of 119874 such writes
-      no other condition changes the rate: it fails at random (a leak or
-      a marginal level), not because of a third line or an address
-    lane 2 bit 3 (lane-2 chip, AD3) where it differs from its partner:
-      wrong in 50.0% of 119776 such writes
-      no other condition changes the rate: it fails at random (a leak or
-      a marginal level), not because of a third line or an address
+    FB-A bit 3 (AD3) where it differs from its partner:
+      wrong in 49.9% of 119705 such writes
+      no single other condition changes the rate: not a third line, not an
+      address. At random, or many lines together (value map in 4c)
+    FB-C bit 3 (AD3) where it differs from its partner:
+      wrong in 50.0% of 119945 such writes
+      no single other condition changes the rate: not a third line, not an
+      address. At random, or many lines together (value map in 4c)
     no gate found for any failing bit
--- memory or PCI write path?  (wrong/tested pixels, wrong bits per lane)
+-- memory or PCI write path?  (wrong/tested pixels, wrong bits FB-A..D)
     CPU random data, 0 write wait states  19207/153600  0008 0000 0008 0000
     CPU random data, 1 write wait state   18991/153600  0008 0000 0008 0000
     CPU writes FFFF, 0 write wait states      0/51200 
     CPU random, one write at a time        6408/51200   0008 0000 0008 0000
     FBI draws stripes (no CPU data)           0/32768 
-    FBI draws ramps, lanes differ (2.0)       0/4096  
+    FBI draws ramps, chips differ (2.0)       0/4096  
     (ramps: each column vs. its band - finds errors that come and go;
-     32 words had lane 1 bit 7 != lane 3 bit 7)
+     in 32 column pairs the two chips of a word differed in bit 7)
     (0 write wait states = 3dfx default, 1 = SET SST_SLOWPCIWR=1)
     -> FBI-drawn stripes and ramps read back clean, CPU-written data does
        not. Careful: the stripes keep every bit pair equal and the ramps
@@ -145,12 +143,12 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   The same random data in three pixel formats: each format puts a PCI AD
   line on a different memory bit. Errors that follow the AD line = lost on
   the way IN; errors that stay on one memory bit = memory side.
-    path                                    wrong/tested  wrong bits, lane 0-3
+    path                                    wrong/tested  wrong bits, FB-A..D
     CPU 565, 2 pixels per write              6350/51200   0008 0000 0008 0000
     CPU 555, 2 pixels per write              6517/51200   0008 0000 0008 0000
     CPU 888, 1 pixel per write              12618/51200   0001 0001 0001 0001
     FIFO register c1 -> 1-pixel fills        1993/8192    0001 0001 0001 0001
-    FBI-drawn bands, lanes differ               0/8192    (centre 0)
+    FBI-drawn bands, chips differ               0/8192    (centre 0)
   -- per AD line (rate = wrong / tested writes of that line):
     AD3  B56  (even pixel) 565  24.8%  555  25.5%  888  24.6%  FIFO  24.3%
           -> PCI line (register test too)
@@ -162,15 +160,15 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 
 == 4c Read path: stored wrong, or read back wrong? ===========================
   Every other test reads back the same way (32-bit LFB reads, 565): bit b
-  of lanes 1+3 always returns on PCI AD(16+b). One random frame is written
+  of an odd pixel always returns on PCI AD(16+b). One random frame is written
   ONCE, read 4 times, then read with the FBI's word swap / byte swizzle
   (lfbMode bits 15/16), which bring each memory bit back on another AD line.
 -- the same frame read 4 times (forward, backward, forward, backward)
     wrong pixels per read:  6265  6265  6265  6265   (of 51200)
-    lane 0 bit  3 (AD3 ):  24.5% wrong per read; of the 3141 cells ever wrong,
-         3141 (100%) wrong in every read, 0 (0%) change from read to read
-    lane 2 bit  3 (AD3 ):  24.4% wrong per read; of the 3124 cells ever wrong,
-         3124 (100%) wrong in every read, 0 (0%) change from read to read
+    FB-A bit  3 (AD3 ):  23.9% wrong per read; of the 3060 cells ever wrong,
+         3060 (100%) wrong in every read, 0 (0%) change from read to read
+    FB-C bit  3 (AD3 ):  25.0% wrong per read; of the 3205 cells ever wrong,
+         3205 (100%) wrong in every read, 0 (0%) change from read to read
     (a coin flip at every read leaves ~7% of those cells wrong in all 4 reads,
      a value stored wrong ~100%)
     -> the same cells are wrong in every read: nothing random on the read.
@@ -179,31 +177,36 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     word swap       FBI hands the word out with words swapped
     byte swizzle    FBI hands the word out with bytes reversed
     swap + swizzle  FBI hands the word out with bytes swapped in each word
-    lane 0 bit 3: normal read on AD3  wrong 24.5%  (AD3: 24.5% of reads)
-      word swap      bit now on AD19  24.5% wrong, AD3  now lane 1 bit 3    0.0%
+    FB-A bit 3: normal read on AD3  wrong 23.9%  (AD3: 24.5% of reads)
+      word swap      bit now on AD19  23.9% wrong, AD3  now FB-B bit 3    0.0%
                       -> STAYS on the memory bit
-      byte swizzle   bit now on AD27  24.5% wrong, AD3  now lane 1 bit 11   0.0%
+      byte swizzle   bit now on AD27  23.9% wrong, AD3  now FB-B bit 11   0.0%
                       -> STAYS on the memory bit
-      swap + swizzle bit now on AD11  24.5% wrong, AD3  now lane 0 bit 11   0.0%
+      swap + swizzle bit now on AD11  23.9% wrong, AD3  now FB-A bit 11   0.0%
                       -> STAYS on the memory bit
-    lane 2 bit 3: normal read on AD3  wrong 24.4%  (AD3: 24.5% of reads)
-      word swap      bit now on AD19  24.4% wrong, AD3  now lane 3 bit 3    0.0%
+    FB-C bit 3: normal read on AD3  wrong 25.0%  (AD3: 24.5% of reads)
+      word swap      bit now on AD19  25.0% wrong, AD3  now FB-D bit 3    0.0%
                       -> STAYS on the memory bit
-      byte swizzle   bit now on AD27  24.4% wrong, AD3  now lane 3 bit 11   0.0%
+      byte swizzle   bit now on AD27  25.0% wrong, AD3  now FB-D bit 11   0.0%
                       -> STAYS on the memory bit
-      swap + swizzle bit now on AD11  24.4% wrong, AD3  now lane 2 bit 11   0.0%
+      swap + swizzle bit now on AD11  25.0% wrong, AD3  now FB-C bit 11   0.0%
                       -> STAYS on the memory bit
--- value map: all 65536 values in the failing lane - which ones fail?
-    (A = other lanes 0000, read twice; B = other lanes random; C = A again)
-    lane 0 bit 3: 16322 of 65536 values fail (24.7% of the 0s read 1, 25.1% of
-      the 1s read 0). Same values fail: re-read 100%, rewritten 33%,
-      other lanes random 33%
+-- value map: all 65536 values in the failing chip - which ones fail?
+    (A = other chip of the word 0000, read twice; B = other chip random;
+     C = A again; D = every value in another place)
+    FB-A bit 3: 16322 of 65536 values fail
+      (24.7% of the 0s read 1, 25.1% of the 1s read 0).
+      The same values fail: re-read 100%, rewritten 33%, other chip
+      random 33%, moved to another place 33%.
+      Same places fail with other values: 14%
       fails only where bit 4 holds the other value (100% of the failing
       values); of all values where the two differ, 50% fail
       -> decided when WRITTEN (at random): stored wrong, reads agree
-    lane 2 bit 3: 16392 of 65536 values fail (24.9% of the 0s read 1, 25.1% of
-      the 1s read 0). Same values fail: re-read 100%, rewritten 34%,
-      other lanes random 33%
+    FB-C bit 3: 16385 of 65536 values fail
+      (25.0% of the 0s read 1, 25.0% of the 1s read 0).
+      The same values fail: re-read 100%, rewritten 33%, other chip
+      random 33%, moved to another place 33%.
+      Same places fail with other values: 14%
       fails only where bit 4 holds the other value (100% of the failing
       values); of all values where the two differ, 50% fail
       -> decided when WRITTEN (at random): stored wrong, reads agree
@@ -214,24 +217,24 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 == 4d Frame buffer: every cell of ALL the memory (front, back, Z/aux) ========
   3dfx sizing: 2 MB. 3 buffers of 676 KB (832 x 416) = 2028 of 2048 KB
   (99.0%), written completely before anything is read back.
-    front x=  4 y=  0 (~   0 KB) expect 1613 got 161b (xor 0008)
-    front x=  6 y=  0 (~   0 KB) expect 5a0a got 5a02 (xor 0008)
-    front x= 28 y=  0 (~   0 KB) expect d5d0 got d5d8 (xor 0008)
-    front x= 48 y=  0 (~   0 KB) expect 5fd7 got 5fdf (xor 0008)
-    front x= 58 y=  0 (~   0 KB) expect 5dec got 5de4 (xor 0008)
-    front x= 72 y=  0 (~   4 KB) expect 7736 got 773e (xor 0008)
-    front x= 80 y=  0 (~   4 KB) expect 64cd got 64c5 (xor 0008)
-    front x= 96 y=  0 (~   4 KB) expect 110a got 1102 (xor 0008)
-    pass 1 (normal) done, errors so far 129856
-    pass 2 (inverted) done, errors so far 259081
-  [FAIL] 259081 cell errors in 2076672 tested pixels
-    wrong bits per lane (xor):  0008 0000 0008 0000
-    per buffer: front 86428  back 86468  Z/aux 86185
+    front x= 14 y=  0 (FB-A, ~   0 KB) expect 10b6 got 10be (xor 0008)
+    front x= 24 y=  0 (FB-A, ~   0 KB) expect 7f56 got 7f5e (xor 0008)
+    front x= 48 y=  0 (FB-A, ~   0 KB) expect 5fd7 got 5fdf (xor 0008)
+    front x= 66 y=  0 (FB-C, ~   0 KB) expect efd2 got efda (xor 0008)
+    front x= 84 y=  0 (FB-C, ~   0 KB) expect 0277 got 027f (xor 0008)
+    front x= 86 y=  0 (FB-C, ~   0 KB) expect 5f15 got 5f1d (xor 0008)
+    front x= 96 y=  0 (FB-C, ~   0 KB) expect 110a got 1102 (xor 0008)
+    front x= 98 y=  0 (FB-C, ~   0 KB) expect 2257 got 225f (xor 0008)
+    pass 1 (normal) done, errors so far 129864
+    pass 2 (inverted) done, errors so far 259063
+  [FAIL] 259063 cell errors in 2076672 tested pixels
+    wrong bits per chip FB-A..D (xor):  0008 0000 0008 0000
+    per buffer: front 86405  back 86465  Z/aux 86193
     per 512 KB of address (. none  o few  # many):
-         0- 511 KB  #    65347/524288   bits 0008 0000 0008 0000
-       512-1023 KB  #    65467/524288   bits 0008 0000 0008 0000
-      1024-1535 KB  #    65639/524288   bits 0008 0000 0008 0000
-      1536-2047 KB  #    62628/503808   bits 0008 0000 0008 0000
+         0- 511 KB  #    65354/524288   bits 0008 0000 0008 0000
+       512-1023 KB  #    65474/524288   bits 0008 0000 0008 0000
+      1024-1535 KB  #    65626/524288   bits 0008 0000 0008 0000
+      1536-2047 KB  #    62609/503808   bits 0008 0000 0008 0000
 
 == 5  FBI rendering (TMU not involved) =======================================
   [PASS] fast fill (FBI writes a rectangle by itself)
@@ -282,52 +285,31 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
       -> the LOW half of the 32-bit CPU write: PCI AD 3 or the FBI's
          texture write path. Not the FT bus (16 bit, carries both halves)
 -- texture drawn at x=0 and x=1: texel side or frame buffer side?
-    errors at x=0: 497, at x=1: 497 (of 4096 texels each)
-    with errors:  texture banks 5 -> 5   screen lanes (x mod 4) 5 -> A
+    errors at x=0: 527, at x=1: 527 (of 4096 texels each)
+    with errors:  texture banks 5 -> 5   frame buffer chips 5 -> A
     -> the errors move WITH the texture: the texels are stored wrong
        (texture write path: CPU data, FT bus, texture DRAM, TMU)
 -- address lines + every cell: unique value per texel over the full memory
-    addr 000000 (block  0 s=  0 t=  0) expect f328 got f320
-    addr 000008 (block  0 s=  4 t=  0) expect de0b got de03
     addr 000010 (block  0 s=  8 t=  0) expect dd4b got dd43
-    addr 000018 (block  0 s= 12 t=  0) expect 8c34 got 8c3c
-    addr 000024 (block  0 s= 18 t=  0) expect 58d5 got 58dd
+    addr 00001c (block  0 s= 14 t=  0) expect 12d2 got 12da
     addr 000034 (block  0 s= 26 t=  0) expect 120d got 1205
     addr 00003c (block  0 s= 30 t=  0) expect ff13 got ff1b
     addr 000040 (block  0 s= 32 t=  0) expect 7672 got 767a
-    pass 1 (normal) done, errors so far 130373
-    pass 2 (inverted) done, errors so far 261204
-  [FAIL] 261204 texel errors
+    addr 000044 (block  0 s= 34 t=  0) expect 8e72 got 8e7a
+    addr 000068 (block  0 s= 52 t=  0) expect beec got bee4
+    addr 000074 (block  0 s= 58 t=  0) expect 9ccf got 9cc7
+    pass 1 (normal) done, errors so far 130354
+    pass 2 (inverted) done, errors so far 261180
+  [FAIL] 261180 texel errors
     wrong bits per bank (xor):  0008 0000 0008 0000   (bank 0-3)
     -> errors follow the data-line faults above
--- shorted texture data lines (per DRAM bank, partner within the 2x2 footprint)
-    bank 0 (s even, t even): I/O3 takes the value of
-      its own I/O4 in 130708 of 130708 errors
-      check (block 0 rewritten): they differ in 8298 texels, 4187 read wrong:
-      both read 1: 2092   both read 0: 2095
-      I/O3 took the other's value: 4187,
-      I/O4 took the other's value: 0
-    bank 2 (s even, t odd): I/O3 takes the value of
-      its own I/O4 in 130496 of 130496 errors
-      check (block 0 rewritten): they differ in 8323 texels, 4128 read wrong:
-      both read 1: 2106   both read 0: 2022
-      I/O3 took the other's value: 4128,
-      I/O4 took the other's value: 0
-  [FAIL] SHORT in the texture DRAM of bank 0 (s even, t even): I/O3 and I/O4
-         one copies the other, wrong in 50% of the texels where the two differ
-    -> DRAM pins 5 and 7 of that chip: two traces that touch, a via
-       TMU end of the two lines: pins 55/56
-       Card OUT: ohms between pins 5 and 7 on each texture DRAM. The one
-       that reads low (others: open / kOhm-MOhm) is it.
-  [FAIL] SHORT in the texture DRAM of bank 2 (s even, t odd): I/O3 and I/O4
-         one copies the other, wrong in 50% of the texels where the two differ
-    -> DRAM pins 5 and 7 of that chip: two traces that touch, a via
-       TMU end of the two lines: pins 75/76
-       Card OUT: ohms between pins 5 and 7 on each texture DRAM. The one
-       that reads low (others: open / kOhm-MOhm) is it.
+    (the same pair of bits in two banks: not a short at the texture DRAMs,
+     but the CPU data on its way in)
+    bit 3 of the 32-bit word takes the value of bit 4 in 261180 of 261180
+    errors -> bit 3 is pulled to bit 4: leak/short between these two lines
 -- the same texels, read back only through GOOD frame buffer bits (x=0 + x=1)
-    frame buffer bits skipped per screen lane:  0008 0000 0008 0000
-  [FAIL] 261204 texels wrong on GOOD frame buffer bits:
+    frame buffer bits skipped, FB-A..D:  0008 0000 0008 0000
+  [FAIL] 261180 texels wrong on GOOD frame buffer bits:
          a texture-side fault of its own
     wrong texel bits per texture bank (xor):  0008 0000 0008 0000
 
@@ -335,11 +317,11 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   A 4x4 AI88 texel block is rendered with dithering on; the 16 pixels are
   summed to recover the full 8-bit value the TMU sent (3dfx's own trick).
   Colour = intensity I on R,G,B. Alpha is turned into colour by the FBI.
-    I=f7 -> R fa G fa B fa   <-
-    I=ef -> R ee G ee B ee   <-
-    I=ef -> R ed G ed B ed   <-
-    I=55 -> R 56 G 56 B 56   <-
-    colour bits reading 0: .....111  reading 1: ....1.1.
+    I=08 -> R 07 G 07 B 07   <-
+    I=10 -> R 13 G 13 B 13   <-
+    I=10 -> R 13 G 13 B 13   <-
+    I=aa -> R a7 G a7 B a7   <-
+    colour bits reading 0: ....1...  reading 1: .....111
     alpha  bits reading 0: ........  reading 1: ........
     blocks that did not decode: 8 of 80
   [FAIL] TMU->FBI 8-bit data path has errors
@@ -361,14 +343,14 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   (the frame buffer already fails at 16 MHz, and every TMU readback goes
    through it: no delay windows. The table only shows whether the errors
    change with the clock.)
-   16  8/F  3/3  235 1288        --               --         -- 
-   25  9/9  3/3  265 1277        --               --         -- 
-   30  9/9  3/3  250 1249        --               --         -- 
-   33  9/9  3/3  247 1277        --               --         -- 
-   36  9/9  3/3  237 1256        --               --         -- 
-   50  5/5  3/3  254 1283        --               --         -- 
-   52  5/5  3/3  257 1246        --               --         -- 
-   55  4/4  3/3  246 1290        --               --         -- 
+   16  8/F  3/3  256 1299        --               --         -- 
+   25  9/9  3/3  258 1295        --               --         -- 
+   30  9/9  3/3  245 1246        --               --         -- 
+   33  9/9  3/3  242 1326        --               --         -- 
+   36  9/9  3/3  248 1260        --               --         -- 
+   50  5/5  3/3  228 1314        --               --         -- 
+   52  5/5  3/3  254 1247        --               --         -- 
+   55  4/4  3/3  249 1298        --               --         -- 
   [FAIL] clock sweep fails at 16 25 30 33 36 50 52 55 MHz
     -> fails already at 16 MHz: a fault, not timing (see sections 4-8).
   (back to 16 MHz, 3dfx init defaults)
@@ -397,19 +379,19 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   timeouts: pipeline 0, 3dfx idle loops 0, delay scans 0 (expected)
 
 == HEALTH ESTIMATE  (per part, from all findings) ============================
-  FBI 17%   TMU 96%   FB DRAM 99%   TEX DRAM 82%   board 3%   RAMDAC 98%
+  FBI 54%   TMU 96%   FB DRAM 99%   TEX DRAM 82%   board 3%   RAMDAC 98%
   (board = the weakest of PCI traces, FB bus, texture bus, FBI<->TMU link)
 
   PCI fingers + traces to the FBI          [..........]   3%  SUSPECT
       x10.0 two AD lines bridged in the 3b register test
       x6.0  failing AD line fails the register test too
-      x2.5  same bit on lanes 1+3 or 0+2 = one bit of the CPU word
+      x2.5  same bit in FB-A+C or FB-B+D = one bit of the CPU word
       x1.8  CPU-written data fails, FBI-drawn data is clean
-  FBI chip (500-0003)                      [##........]  17%  SUSPECT
-      x6.0  same bit fails alike on 2 chips (same deciding bit): FBI
+  FBI chip (500-0003)                      [#####.....]  54%  check
       x3.0  same bit pair interferes on 2+ DRAM chips: cause upstream
-      x2.5  same bit on lanes 1+3 or 0+2 = one bit of the CPU word
+      x2.5  same bit in FB-A+C or FB-B+D = one bit of the CPU word
       /2.5  a bridge between two AD lines is usually copper
+      x2.0  AD lines wrong in the register test (FBI input pins)
   Texture bus: TMU<->DRAM traces/joints    [########..]  82%  probably OK
       x3.0  texels wrong even on good frame buffer bits
   Texture DRAM chips                       [########..]  82%  probably OK
@@ -436,18 +418,13 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
      byte swizzle the error stays on the memory bit, and every read gives
      the same wrong value: it is stored wrong, as section 4b found on the
      way IN.
-  2) Value map (4c, all 65536 values in lane 0): bit 3 fails for 16322 values
+  2) Value map (4c, all 65536 values in FB-A): bit 3 fails for 16322 values
      (25% of 0s, 25% of 1s - not stuck high or low). The result
      is decided when the word is WRITTEN, at random (reads agree).
      It fails only where bit 4 holds the other value; of those values
      50% fail.
-     Lane 2 bit 3 behaves the same way.
-  3) Same failure on two separate chips: lane 0 bit 3 and lane 2 bit 3
-     both fail only when bit 4 of the pixel has a certain value (value map).
-     They are different DRAMs, different traces, FBI pins 30 and 67. Two
-     independent board defects rarely look this alike: the part both nets
-     share is the FBI (its memory I/O cells, or its supply for them).
-  4) CPU-written pixels fail (19207 of 153600), FBI-drawn ones are (almost)
+     FB-C bit 3 behaves the same way.
+  3) CPU-written pixels fail (19207 of 153600), FBI-drawn ones are (almost)
      clean. In the CPU data, bit 3 of the even pixel takes the value of
      bit 4 of the same pixel = PCI AD3 follows AD4 (one 32-bit write).
      The DRAMs are fine: the FBI fills colours where those two bits differ
@@ -460,14 +437,14 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
      run side by side, vias, corrosion; reflow/clean the FBI pins.
      Scope AD3 and AD4 at the FBI while the live monitor (S -> 9) runs.
      Texture writes use the same path: the same bit fails in texture memory.
-  5) The texture / TMU failures show the SAME lanes and bits as the frame
-     buffer: one common cause (the CPU write path, or the frame buffer the
+  4) The texture / TMU failures show the SAME bits in the same places as the
+     frame buffer: one common cause (the CPU write path, or the frame buffer the
      TMU output is read back through). TMU and texture memory are not
      proven faulty.
-  6) Texture memory is wrong even where it is read back through GOOD frame
-     buffer bits (261204 texels; bits per texel lane 0008 0000 0008 0000): a
+  5) Texture memory is wrong even where it is read back through GOOD frame
+     buffer bits (261180 texels; bits per texture bank 0008 0000 0008 0000): a
      texture-side fault of its own, besides the frame buffer one.
-  7) The 3dfx texture sizing result (2 MB) is not trustworthy until that
+  6) The 3dfx texture sizing result (2 MB) is not trustworthy until that
      fault is fixed: it reads a texel back through the same path.
 
 == MOST LIKELY CAUSE  (estimate from the error pattern) ======================
@@ -479,27 +456,27 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     15%  Motherboard slot or chipset (try another slot / PC)
     10%  Frame buffer DRAM (unlikely: FBI-drawn data is clean)
   Most likely OK: RAMDAC bus, FBI core, TMU, texture memory,
-                  frame buffer lane-1 chip + lane-3 chip.
+                  frame buffer FB-B + FB-D.
   (Percentages are MOJO2's rule-of-thumb weights for this pattern, not
    statistics from real repairs - yet.)
 
 == RESULT  (one screen; every detail is above in MOJO2.LOG) ==================
-  FBI 17%   TMU 96%   FB DRAM 99%   TEX DRAM 82%   board 3%   RAMDAC 98%
+  FBI 54%   TMU 96%   FB DRAM 99%   TEX DRAM 82%   board 3%   RAMDAC 98%
   Weakest: PCI fingers + traces to the FBI            3%  SUSPECT
-           FBI chip (500-0003)                       17%  SUSPECT
+           FBI chip (500-0003)                       54%  check
            Texture bus: TMU<->DRAM traces/joints     82%  probably OK
   Failed: PCI lines, FB data lines, FB cells, write path, read path, whole FB,
           texture data, texture cells, texture via good FB, TF bus, clock sweep
   1) Section 4c: the read path is fine. Read back with the FBI's word swap /
      byte swizzle the error stays on the memory bit, and every read ...
-  2) Value map (4c, all 65536 values in lane 0): bit 3 fails for 16322 values
+  2) Value map (4c, all 65536 values in FB-A): bit 3 fails for 16322 values
      (25% of 0s, 25% of 1s - not stuck high or low). The result is ...
-  3) Same failure on 2 chips: lane 0+2 bit 3, both decided by bit 4 - points
-     to the FBI
-  4) CPU-written pixels fail (19207 of 153600), FBI-drawn ones are (almost)
+  3) CPU-written pixels fail (19207 of 153600), FBI-drawn ones are (almost)
      clean. In the CPU data, bit 3 of the even pixel takes the value ...
-  (+3 more findings in DIAGNOSIS)
+  4) The texture / TMU failures show the SAME bits in the same places as the
+     frame buffer: one common cause (the CPU write path, or the ...
+  (+2 more findings in DIAGNOSIS)
   Most likely cause:
     50%  Leak / coupling between PCI AD3 and AD4 on the card (fingers ...
     25%  FBI chip: its CPU write data path (board traces are fine)
-  Time 86 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 53 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

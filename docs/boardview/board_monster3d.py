@@ -1,7 +1,7 @@
 """Diamond Monster 3D (1997, rev A): designators, layout and notes.
 
 Coordinates are photo pixels of the front photo (about 10 per mm). Which memory
-chip carries which lane / group is NOT traced: see docs/wiring/monster3d-assumed.csv.
+chip carries which data group is NOT traced: see docs/wiring/monster3d-assumed.csv.
 """
 REF = {"FBI": "U4", "TMU": "U12", "DAC": "U10", "SW": "U11", "INV": "U3", "XTAL": "Y1", "VOUT": "P1", "VIN": "P2"}
 DRAM_PART = "EM614163A 256K×16 EDO"
@@ -23,15 +23,15 @@ XTAL_CAPS = "C5/C6 on the Monster 3D, "
 XCHECK = [
     {"level": "note", "where": "Monster 3D designators",
      "text": "Chip positions and U-numbers come from photos of a Diamond Monster 3D. Which frame buffer DRAM "
-             "(U9, U6, U8, U7) carries which lane, and which texture DRAM (U15, U16, U14, U13) which TMU group, "
+             "(U9, U6, U8, U7) is FB-A to FB-D, and which texture DRAM (U15, U16, U14, U13) which TMU group, "
              "is a guess from left to right until someone beeps it out.",
-     "check": "Beep DRAM pin 2 against FBI 27 / 46 / 64 / 83 (lanes A–D) and TMU 52 / 90 / 71 / 110 (groups 0–3)."},
+     "check": "Beep DRAM pin 2 against FBI 27 / 46 / 64 / 83 (FB-A to FB-D) and TMU 52 / 90 / 71 / 110 (groups 0–3)."},
 ]
 CAVEATS = [
     "<b>Layout</b> follows a Diamond Monster 3D (1997, rev A). Positions are traced from photos; pad positions of "
     "the VGA connectors are drawn schematically. Other Voodoo1 cards use the same chips and nets but a different "
     "layout and different designators.",
-    "<b>Memory chips are not traced on this card.</b> A <b>?</b> after a U-number means: its lane or group is a guess.",
+    "<b>Memory chips are not traced on this card.</b> A <b>?</b> after a U-number means: which one it is, is a guess.",
     "<b>Back side.</b> The only IC on the back of the Monster 3D is U11, the video switch. It is drawn in the "
     "\"back side\" box, and its real position (under the RAMDAC) is marked with a dashed outline. PCI side A "
     "fingers are in the same box, at the same position as side B.",

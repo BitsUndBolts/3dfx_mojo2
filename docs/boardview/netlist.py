@@ -72,7 +72,7 @@ def build(card, banks):
                  (16, "PCI_AD_7"), (17, "PCI_AD_6"), (18, "PCI_AD_5"), (19, "PCI_AD_4"), (20, "PCI_AD_3"),
                  (21, "VCC"), (22, "PCI_AD_2"), (23, "GND"), (24, "PCI_AD_1"), (25, "PCI_AD_0"), (26, "VCC")]:
         f(n, s)
-    # frame buffer data: lane A 27-45, B 46-63, C 64-82, D 83-102 (P, O and R agree)
+    # frame buffer data: FB-A 27-45, B 46-63, C 64-82, D 83-102 (P, O and R agree)
     fbd_pins = wiring.FBI_PIN
     for i, p in enumerate(fbd_pins):
         alt = "D_%s[%d] (50SB)" % ("ABCD"[i // 16], i % 16)
@@ -87,7 +87,7 @@ def build(card, banks):
         f(p, "GND")
     for p in FBI_VCC:
         f(p, "VCC")
-    # FB address bank A (DRAMs of lanes A, B). Names = DRAM address pin reached (P, O);
+    # FB address bank A (FB-A, FB-B). Names = DRAM address pin reached (P, O);
     # the 50SB replica numbers them by internal bit instead (A_AB[n]).
     fa = {103: (8, 8), 104: (7, 0), 105: (6, 7), 106: (5, 1), 107: (4, 6), 108: (3, 2),
           109: (2, 5), 110: (1, 3), 111: (0, 4)}
@@ -180,7 +180,7 @@ def build(card, banks):
                  38: "I/O14", 39: "I/O15", 40: "GND"}
     IO_PIN = wiring.IO_PIN
     ADDR_PIN = [16, 17, 18, 19, 22, 23, 24, 25, 26]
-    UNCONF = "" if card["traced"] else " Which U-number holds which lane is not confirmed yet."
+    UNCONF = "" if card["traced"] else " Which U-number is which chip is not confirmed yet."
     def banks_of(g):
         return [b for b in banks if g in b["groups"]]
     def bank_text(g):
@@ -190,7 +190,7 @@ def build(card, banks):
         return " MOJO2 texture bank %d (%s)." % (b[0]["bank"], b[0]["sure"])
     for i, L in enumerate("ABCD"):
         chip("FB" + L, card["fb_ref"][i], "FB " + L, B.DRAM_PART, "SOJ-40",
-             "Frame buffer DRAM, lane %s: FB_DATA_%d–%d (MOJO2 lane %d). 512 KB." % (L, i * 16, i * 16 + 15, i)
+             "Frame buffer DRAM FB-%s: FB_DATA_%d–%d, %s pixels. 512 KB." % (L, i * 16, i * 16 + 15, "odd" if i & 1 else "even")
              + UNCONF, src="D, O, R")
         for n, s in DRAM_PINS.items():
             pin("FB" + L, n, s)
@@ -366,21 +366,21 @@ def build(card, banks):
     for p, (pn, rn) in fa.items():
         lvl, fn = STRAP[pn]
         connect("FB_ADDR_A%d" % pn, [("FBI", p), ("FBA", ADDR_PIN[pn]), ("FBB", ADDR_PIN[pn])],
-                "Address bank A (DRAMs of lanes A and B), DRAM pin A%d. Also a power-on strap: the FBI "
+                "Address bank A (FB-A and FB-B), DRAM pin A%d. Also a power-on strap: the FBI "
                 "reads this line at reset. Obsidian: %s%s. Reading about 4.7 kΩ to +5 V or GND is normal."
                 % (pn, lvl, (", " + fn) if fn else ""), G_FB, "P, O, R")
     for p, b in fb.items():
         connect("FB_ADDR_B%d" % b, [("FBI", p), ("FBC", ADDR_PIN[b]), ("FBD", ADDR_PIN[b])],
-                "Address bank B (DRAMs of lanes C and D), DRAM pin A%d. 47 Ω series in the Obsidian." % b,
+                "Address bank B (FB-C and FB-D), DRAM pin A%d. 47 Ω series in the Obsidian." % b,
                 G_FB, "P, O, R")
     for k, L in enumerate("ABCD"):
         connect("FB_CAS%d" % k, [("FBI", 126 + k), ("FB" + L, 28), ("FB" + L, 29)],
-                "Drives UCAS# and LCAS# of lane %s's DRAM together. " % L + B.CAS_NOTE, G_FB, "P, O, R, M")
+                "Drives UCAS# and LCAS# of FB-%s together. " % L + B.CAS_NOTE, G_FB, "P, O, R, M")
     connect("FB_RAS_A", [("FBI", 125), ("FBA", 14), ("FBB", 14)],
-            "Row strobe for lanes A and B. " + B.RAS_NOTE,
+            "Row strobe for FB-A and FB-B. " + B.RAS_NOTE,
             G_FB, "P, O, R, M")
     connect("FB_RAS_B", [("FBI", 124), ("FBC", 14), ("FBD", 14)],
-            "Row strobe for lanes C and D. " + B.RAS_NOTE,
+            "Row strobe for FB-C and FB-D. " + B.RAS_NOTE,
             G_FB, "P, O, R, M")
     connect("FB_WE", [("FBI", 123)] + [("FB" + L, 13) for L in "ABCD"],
             "Write enable for all four frame buffer DRAMs (0 Ω in the 50SB, 100 Ω in the Obsidian).", G_FB, "P, O, R")
@@ -526,7 +526,7 @@ def build(card, banks):
     X({"level": "note", "where": "FB_CAS0 / FB_CAS1 colours in the forum image",
        "text": "The coloured boxes in the FBI image pair FB_CAS0 with 'FB MEM DATA 2' and FB_CAS1 with 'DATA 1'. "
                "Both schematics say CAS0 → FB_DATA 0–15 and CAS1 → 16–31. The board view follows the schematics.",
-       "check": "Beep FBI pin 126 to pin 28 of the lane A DRAM."})
+       "check": "Beep FBI pin 126 to pin 28 of DRAM FB-A."})
     X({"level": "same", "where": "FBI address pins 103–111 (FB_ADDR_A)",
        "text": "The image and the Obsidian name each pin after the DRAM address pin it reaches (pin 104 → A7). "
                "The replica names it after the FBI's internal bit (104 = A_AB[0]) and scrambles it back at the "
@@ -567,14 +567,14 @@ def build(card, banks):
     # =========================================================================== MOJO2 cross-reference
     mojo = {}
     for i in range(64):
-        lane, b = i // 16, i % 16
+        ch, b = "ABCD"[i // 16], i % 16
         col = "red" if b >= 11 else "green" if b >= 5 else "blue"
-        mojo["FB_DATA_%d" % i] = ("MOJO2 frame buffer lane %d bit %d (%s bit %d of the RGB565 pixel). "
-                                  "CPU writes carry lanes 0+2 on AD0–15 and lanes 1+3 on AD16–31."
-                                  % (lane, b, col, b - (11 if b >= 11 else 5 if b >= 5 else 0)))
+        mojo["FB_DATA_%d" % i] = ("MOJO2: FB-%s bit %d (%s bit %d of the RGB565 pixel). "
+                                  "CPU writes carry FB-A and FB-C (even pixels) on AD0–15, FB-B and FB-D on AD16–31."
+                                  % (ch, b, col, b - (11 if b >= 11 else 5 if b >= 5 else 0)))
     for b in range(32):
-        lanes = "lanes 0+2 bit %d" % b if b < 16 else "lanes 1+3 bit %d" % (b - 16)
-        mojo["PCI_AD%d" % b] = "MOJO2 test 3b exercises AD2–AD27. In CPU-written pixel data this line is %s." % lanes
+        px = "bit %d of the even pixel (FB-A, FB-C)" % b if b < 16 else "bit %d of the odd pixel (FB-B, FB-D)" % (b - 16)
+        mojo["PCI_AD%d" % b] = "MOJO2 test 3b exercises AD2–AD27. In CPU-written pixel data this line is %s." % px
     for g in range(4):
         bt = " or ".join("%d (s %s, t %s)" % (x["bank"], "odd" if x["bank"] & 1 else "even", "odd" if x["bank"] & 2 else "even")
                          for x in banks_of(g))

@@ -6,7 +6,7 @@ human sent. The human usually has a multimeter and a soldering iron.
 Both cards repaired with MOJO2 so far needed nothing else to find the
 fault: suggest an oscilloscope only when they say they have one.
 Plain ASCII, 8.3 file name, so it can be read on the DOS machine itself.
-Covers MOJO2 2.16. Keep it in sync with README.MD / README.TXT.
+Covers MOJO2 2.17. Keep it in sync with README.MD / README.TXT.
 
 0. GROUND RULES
 ---------------
@@ -37,7 +37,7 @@ Covers MOJO2 2.16. Keep it in sync with README.MD / README.TXT.
                       and the card did not hang; 1 = not; 2 = bad /SIM
   MOJO2 /AUTO /LONG   4 memory passes instead of 2
   MOJO2               interactive menu (needs a human at the keyboard)
-  MOJO2 /AUTO /SIM:fblane:1:7   simulated fault - results are NOT real
+  MOJO2 /AUTO /SIM:fbchip:1:7   simulated fault - results are NOT real
 Logs: MOJO2.LOG (everything), M2INIT.LOG (3dfx init messages).
 [ -- ] = not run, or stopped with ESC before an error was found (2.15).
 It says nothing about the card. RESULT lists those tests ("Not run:").
@@ -53,16 +53,20 @@ Chip names come from MOJO2.CFG. CARD=refboard (3Dfx reference board
 600-0012-04, wiring traced) or CARD=monster3d (assumed, names marked
 "?"): menu C, key W. Section 2 of the log says which card is set. ASK
 which card it is before you trust a U-number: a wrong CARD= names the
-wrong chip. No card set: reports say "lane-1 chip" / "bank-0 chip"; then
-FBCHIP=a,b,c,d (lane 0..3) and TEXCHIP=a,b,c,d (bank 0..3) can hold names
-found with menu S -> 4 / S -> 5 (scope) or S -> B (multimeter).
+wrong chip. No card set: reports say "FB-B" / "bank-0 chip"; then
+FBCHIP=a,b,c,d (FB-A..FB-D) and TEXCHIP=a,b,c,d (bank 0..3) can hold names
+found with a multimeter (menu S -> C / S -> B) or a scope (S -> 4 / 5).
+An FBCHIP= line made with 2.16 or older is wrong: find the chips again.
 Interactive-only tools (need the human):
   S -> 9  live frame buffer error monitor (beeps on errors) - use with
           freeze spray, hot air, pressing on chips
-  S -> 0  single-bit toggle: one data bit toggles, everything else 0 -
-          scope the DQ pin on each DRAM, the one that does not follow is
-          the bad one
-  S -> 4  lane identify (which physical chip is lane 0..3)
+  S -> 0  single-bit toggle: one data line of one frame buffer chip
+          toggles, everything else 0 - scope its DRAM pin (and FBI pin)
+  S -> 4  FB chip identify (scope): only one frame buffer chip toggles
+  S -> C  FB chip level (2.17): one frame buffer chip all 1s, the rest 0.
+          Multimeter, DC volts, card running: the DRAM whose data pins read
+          clearly higher (measured 4.6 V, others below 0.4 V) is it.
+          Probe pins 3, 4, 8, 9; never 1, 6, 20 (+5 V). Keys A-D
   S -> B  TEX bank level: one texture bank all 1s, the rest 0. Multimeter,
           DC volts, card running: the texture DRAM whose data pins read
           clearly higher is that bank. Probe pins 3, 4, 8, 9; never 1, 6,
@@ -78,19 +82,28 @@ Interactive-only tools (need the human):
                 RAMDAC PLL -> graphics clock (16 MHz init, 50 MHz games)
                 FBI -> TMU (500-0004) via FT bus; TMU -> FBI via TF bus
                 TMU <-> 4 texture DRAMs (64-bit)
-- Lane = 16-bit slice of a 64-bit memory word = one DRAM chip.
-  Frame buffer lane = pixel x mod 4.
+- Frame buffer (2.17, measured): tiles of 64 x 16 pixels. A tile lives in
+  TWO DRAMs, even pixels in one, odd pixels in the other; the next tile
+  lives in the other two. FB-A = FB_DATA 0-15 (even), FB-B = 16-31 (odd),
+  FB-C = 32-47 (even), FB-D = 48-63 (odd). tile = (y / 16) * tiles per row
+  + x / 64 (13 per row at 800x600, 10 at 640x480); tile even = FB-A/B, odd
+  = FB-C/D. Z/aux buffer: the other way round. px_chip() in src/hw.c.
+  LOGS UP TO 2.16 say "lane" = x mod 4 and take it for a chip. WRONG:
+  lanes 0+2 are the same chips, 1+3 too. "Two lanes fail alike" there does
+  NOT mean two chips, and the value map's "deciding bits" are the tile
+  pattern. Ask for a new log made with 2.17.
 - Texture memory is NOT s mod 4 (2.10): the TMU reads a 2x2 bilinear
   footprint at once, so it is interleaved by texel parity. Texture
   BANK = (s odd) + 2 x (t odd), one DRAM chip each. Bank 0 = every texel
   with s even AND t even. Errors on "s even" texels only (banks 0+2)
   are the low half of the CPU write (PCI AD / FBI), not one chip.
-- A CPU write is 32 bit = 2 pixels: lanes 0+2 in AD0-15, lanes 1+3 in
-  AD16-31. Bit n of lanes 1+3 = PCI AD(n+16). Bit n of lanes 0+2 = AD n.
+- A CPU write is 32 bit = 2 pixels: even pixels in AD0-15, odd in
+  AD16-31. Bit n of FB-B and FB-D = PCI AD(n+16). Bit n of FB-A/C = AD n.
+  One bad PCI line therefore always shows in TWO chips (A+C or B+D).
 - 565 colour: bits 15-11 red, 10-5 green, 4-0 blue.
 - Texture data is written by the CPU through the same PCI lines and read
   back through the frame buffer. A frame buffer fault therefore shows up
-  in the texture tests too. Do not blame the TMU for the same lanes/bits.
+  in the texture tests too. Do not blame the TMU for the same bits.
 - mojo's "TMU Revision 0xdead / Number TMUs 57005": 0xdead is a
   placeholder, never read from the card. It stays when (a) the FBI dither
   table is not unique (section 5 FAIL, FBI side) or (b) the TMU config
@@ -130,9 +143,9 @@ Interactive-only tools (need the human):
                ICS5342 (good cards too).
 3b PCI lines   FAIL + "bit X copies bit Y" = two AD lines bridged.
 4  Frame buffer
-   - data lines table: which lane/bit reads 0 or 1 wrongly
-   - error map: errors in ONE buffer + ONE parity only = one DRAM chip
-   - lane interaction: a bit that fails only when ANOTHER bit differs =
+   - data lines table: which chip/bit reads 0 or 1 wrongly
+   - error map: one chip, ONE buffer only = a part of that DRAM is bad
+   - line interaction: a bit that fails only when ANOTHER bit differs =
      two lines leak into each other. Same chip = neighbouring pins/vias.
      Other chip = traces running side by side or a short. "mostly 1 read
      as 0" without partner = pulled low / leak / weak joint.
@@ -142,7 +155,7 @@ Interactive-only tools (need the human):
        stripes AND ramps clean     -> CPU write path (PCI AD line, FBI
                                       input pin)
        FBI ramps fail, stripes ok  -> FBI->DRAM DQ lines disturbed while
-                                      writing words whose lanes differ
+                                      writing words whose pixels differ
        FBI stripes fail too        -> DRAM or read path
        one-at-a-time as bad as
        back-to-back                -> not a speed/crosstalk problem
@@ -162,7 +175,7 @@ Interactive-only tools (need the human):
                                    send the human measuring fingers.
        16-bit formats only      -> FBI pixel-pair path.
        stays on the memory bit  -> memory side; FBI-drawn bands failing on
-                                   the same lanes = DRAM bus/chip. The
+                                   the same chip = DRAM bus/chip. The
                                    diagnosis lists FBI pin + DRAM pin.
      4b's exact FBI-drawn checks (bands, 1-pixel fills) OVERRULE section
      4's "FBI-drawn data is clean": its stripes keep bit pairs equal and
@@ -170,7 +183,7 @@ Interactive-only tools (need the human):
      3D: 2.1 blamed the PCI side, 4b showed the DRAM side.)
        PCI line                 -> 3b fails too: finger/trace/via/FBI pin.
 4c Read path   (2.5) 4b only varies the way IN; every check reads back
-     through plain LFB reads (lanes 1+3 bit b ALWAYS on AD16+b). 4c reads
+     through plain LFB reads (odd pixels bit b ALWAYS on AD16+b). 4c reads
      the same stored frame through the FBI's word swap / byte swizzle:
        FOLLOWS the AD line      -> data in memory is RIGHT, the read goes
                                    wrong: FBI LFB read path if 3b passes.
@@ -180,14 +193,17 @@ Interactive-only tools (need the human):
        STAYS on the memory bit  -> memory side confirmed.
      Re-reads: wrong value changes between reads = made on the read;
      the same every time = stored wrong OR a data-dependent misread.
-     Value map (all 65536 values in the failing lane): STUCK LOW/HIGH,
-     random per read, random per write, or DETERMINISTIC. "fails only
+     Value map (all 65536 values in the failing chip): STUCK LOW/HIGH,
+     random per read, random per write, decided by the PLACE (cells or
+     addresses) or DETERMINISTIC (by the value). "fails only
      where bit P differs" + "a hard short" = bridge; + "N further bits
      have a say, worse with many 1s" = marginal level (weak driver / leak
      + supply or ground bounce). Answer "stuck or random?" from this.
-     Same failing bit on two chips with the SAME deciding bit (2.6
-     "twin" rule) = the part both share, the FBI. Confirmed on the
-     Monster 3D: FBI swap fixed it after new DRAMs and a full reflow did not.
+     Same failing bit in two chips with the SAME deciding bit = a hint at
+     what both share, the FBI. Not a proof: no repaired card confirmed it.
+     (2.6-2.16 said so for the Monster 3D, but that was ONE line of ONE chip
+     counted twice. Its FBI was bad all the same: new DRAMs and a full
+     reflow had changed nothing, so only the FBI end of the line was left.)
 4d Whole FB    (2.8) every cell of 1/2/4 MB (front, back, Z/aux, 99%).
      Errors here with section 4 clean = memory only 4d reaches (on 4 MB:
      the second bank). "holds ANOTHER buffer's value" / aliasing = a bank
@@ -196,7 +212,7 @@ Interactive-only tools (need the human):
                Dither table FAIL alone explains mojo's 0xdead.
 6  TMU link    TMU does not answer: TMU clock pin 186, reset pin 208, TMU
                power, FT bus. Constants wrong: a TF line.
-7  Texture     Same lanes/bits as section 4 = not the TMU (see 2.).
+7  Texture     Same bits as section 4 = not the TMU (see 2.).
                Data table per BANK. "SHORT: U1, I/Oa and I/Ob shorted" (or
                "SHORT in the texture DRAM of bank N" without CARD=)
                = two data lines of one texture DRAM touch; the check line
@@ -210,7 +226,7 @@ Interactive-only tools (need the human):
                FB bits ("Texture cells via good FB bits"). 3dfx sizing says
                2 MB: MOJO2 probes above 2 MB (answers / mirrors / garbage).
                Shift test: errors move with the texels = stored wrong;
-               stay on screen lanes = frame buffer side.
+               stay in one frame buffer chip = frame buffer side.
 8  TF bus      8-bit errors = TF line or TF timing.
 9/10 Sweeps    Section 10 lists FT/TF windows per clock and a retry with
                the best delays. Retry passes, or a failing clock below a
@@ -229,16 +245,18 @@ RESULT page (what the human sees last on the DOS screen).
 
 4. DECISION TREE -> WHAT TO ASK THE HUMAN
 -----------------------------------------
-A) One DRAM chip (one lane, one buffer/parity):
-   1. S -> 4 to identify the chip, S -> L to store it.
+A) One frame buffer DRAM (one of FB-A..D):
+   0. Errors in one buffer only: a part of that DRAM is bad, replace it.
+   1. S -> C (multimeter) to find the chip, S -> L to store it.
    2. Card out: diode mode, red on GND, black on the DQ pin, compare
       with the same pin on a healthy chip (typ. ~0.4-0.7 V; open or near
       0 V = bad).
    3. Reflow that pin (flux), rerun. S -> 9 while pressing / heating.
-   4. Replace the chip only if the joint is proven good.
-B) Two lines interact (lane interaction / bridge):
+   4. Replace the chip only if the joint is proven good. Unchanged after a
+      new chip and a reflow: the FBI (that is how the Monster 3D ended).
+B) Two lines interact (line interaction / bridge):
    1. Card out: resistance between the two nets (at DRAM pins or edge
-      fingers). Healthy pair for comparison (same bits, other lane).
+      fingers). Healthy pair for comparison (same bits, other chip).
       Anything below ~1 MOhm that the healthy pair does not show = leak.
    2. Inspect both traces and vias under magnification, clean with IPA
       and a brush (corrosion, flux residue), reflow, rerun.
@@ -250,11 +268,11 @@ C) CPU write path (PCI AD line), FBI-drawn data clean:
    4. Try another slot / PC to rule out the motherboard.
    5. Workaround: SET SST_SLOWPCIWR=1 (only if the wait state helped).
 D) FBI->DRAM write side (ramps fail, stripes clean):
-   1. Identify the chips (S -> 4). Scope the DQ pin at the DRAM (easy to
+   1. Identify the chips (S -> C). Scope the DQ pin at the DRAM (easy to
       reach) with S -> 0 single-bit toggle and with S -> 9 live traffic.
       Look for mid-level voltages, slow edges, a level that sags when the
-      neighbour lane is driven. Compare with the same pin on a healthy
-      lane.
+      neighbour line is driven. Compare with the same pin on a healthy
+      chip.
    2. Card out: DQ pin to GND (pins 21/35/40) and to VCC (1/6/20), to its
       neighbour pins, and between the two failing DQ nets. Compare with
       healthy chips.
@@ -313,12 +331,12 @@ EtronTech EM614163A (256Kx16 EDO, SOJ-40), used on Monster 3D:
   20 VCC  21 VSS  27 OE  28 UCAS  29 LCAS  31-34 I/O8-11  35 VSS
   36-39 I/O12-15  40 VSS
   I/O7 = pin 10 (neighbours: pin 9 = I/O6, pin 11 = NC).
-Frame buffer lane -> DRAM (reference design): lane n bit b = FB_DATA_(16n+b)
-  = I/O b of chip FB-A/B/C/D (n = 0/1/2/3). FBI data pins: lane 0 = 27-45,
-  lane 1 = 46-63, lane 2 = 64-82, lane 3 = 83-102. Example: lane 1 bit 7 =
+Frame buffer DRAMs (reference design): bit b of chip n = FB_DATA_(16n+b)
+  = I/O b of FB-A/B/C/D (n = 0/1/2/3). FBI data pins: FB-A = 27-45,
+  FB-B = 46-63, FB-C = 64-82, FB-D = 83-102. Example: FB-B bit 7 =
   FBI 53 = FB-B pin 10. RAMDAC D0-D7 = FB_DATA_3..10 (shared lines).
 CARD=refboard: 3Dfx reference board (600-0012-04, chips U1-U12), traced: data
-  lines straight, as above. Lanes 0/1/2/3 = U9/U10/U11/U12. TMU pins 52-70
+  lines straight, as above. FB-A/B/C/D = U9/U10/U11/U12. TMU pins 52-70
   = U1, 90-108 = U2, 71-89 = U3, 110-127 = U4. Texture bank 0/1/2/3 =
   U1/U2/U3/U4 (0 and 3 confirmed, 1 and 2 inferred). About 47 ohm
   from FBI / TMU to the DRAM pin is normal there (series resistors).

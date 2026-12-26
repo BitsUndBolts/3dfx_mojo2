@@ -89,21 +89,21 @@ static int npat16(FxU16 *p)
     return n;
 }
 
-static void lane_table(const char *what, FxU16 *s0, FxU16 *s1)
+static void chip_table(const char *what, FxU16 *s0, FxU16 *s1)
 {
     int l;
-    out("    lane  %-26s %-26s\n", "bits stuck/reading 0", "bits stuck/reading 1");
-    out("          RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB\n");
+    out("    DRAM chip   %-26s %-26s\n", "bits stuck/reading 0", "bits stuck/reading 1");
+    out("                RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB\n");
     for (l = 0; l < 4; l++) {
         char a[24], b[24];
         bits16(a, s0[l]); bits16(b, s1[l]);
-        outa((s0[l] | s1[l]) ? A_FAIL : A_NORM, "     %d    %s  (%04x)   %s  (%04x)\n",
-             l, a, s0[l], b, s1[l]);
+        outa((s0[l] | s1[l]) ? A_FAIL : A_NORM, "    %-10s  %s  (%04x)   %s  (%04x)\n",
+             fb_name(l), a, s0[l], b, s1[l]);
     }
     out("    (bit 15 left, '.' = good, '1' = wrong.  %s)\n", what);
 }
 
-/* classify per-lane error masks: one lane / lane pairs / all lanes */
+/* classify the error masks: one chip / the two chips of one CPU half / all */
 static void bitlist(char *o, FxU16 m)
 {
     int b, first = 1;
@@ -112,7 +112,7 @@ static void bitlist(char *o, FxU16 m)
         if (m & (1u << b)) { sprintf(o + strlen(o), first ? "%d" : ",%d", b); first = 0; }
 }
 
-static void lane_classify(FxU16 *m, const char *chipname, int is_tex)
+static void chip_classify(FxU16 *m)
 {
     FxU16 one[4] = { 0, 0, 0, 0 }, p02 = 0, p13 = 0, all = 0, oth = 0;
     char bl[64];
@@ -131,15 +131,13 @@ static void lane_classify(FxU16 *m, const char *chipname, int is_tex)
     for (l = 0; l < 4; l++)
         if (one[l]) {
             bitlist(bl, one[l]);
-            out("    lane %d only, bit(s) %s\n      -> %s %s: that chip's data pin(s),\n"
-                "         trace, via or series resistor\n", l, bl, chipname,
-                is_tex ? "" : fbchip(l));
+            out("    %s only, bit(s) %s\n      -> that DRAM's data pin(s), the trace, a via, a series resistor\n"
+                "         or the FBI pin of that line\n", fb_name(l), bl);
         }
-    if (p02) { bitlist(bl, p02); out("    lanes 0+2, bit(s) %s\n      -> low half of the 32-bit write: %s bit(s) %s\n", bl, is_tex ? "FT bus / PCI AD" : "PCI AD", bl); }
-    if (p13) { bitlist(bl, p13); out("    lanes 1+3, bit(s) %s\n      -> high half of the 32-bit write: %s bit(s) +16\n", bl, is_tex ? "FT bus / PCI AD" : "PCI AD"); }
-    if (all) { bitlist(bl, all); out("    all lanes, bit(s) %s\n      -> common path, not one DRAM: %s\n", bl,
-                                     is_tex ? "TF bus, FT bus or the TMU itself" : "FBI memory controller / PCI data path"); }
-    if (oth) { bitlist(bl, oth); out("    several lanes, bit(s) %s\n      -> more than one chip: look for a short or a shared trace\n", bl); }
+    if (p02) { bitlist(bl, p02); out("    FB-A + FB-C (every even pixel), bit(s) %s\n      -> low half of the 32-bit write: PCI AD bit(s) %s\n", bl, bl); }
+    if (p13) { bitlist(bl, p13); out("    FB-B + FB-D (every odd pixel), bit(s) %s\n      -> high half of the 32-bit write: PCI AD bit(s) +16\n", bl); }
+    if (all) { bitlist(bl, all); out("    all four chips, bit(s) %s\n      -> common path, not one DRAM: FBI memory controller / PCI data path\n", bl); }
+    if (oth) { bitlist(bl, oth); out("    several chips, bit(s) %s\n      -> more than one chip: look for a short or a shared trace\n", bl); }
 }
 
 /* 2.9c: a test that cannot run says so and leaves its results at "not run"
@@ -323,15 +321,15 @@ static void lfb16w(int x, int y, FxU16 v)
     *(volatile FxU16 *)((FxU8 *)sstbase + 0x400000 + (x << 1) + (y << 11)) = v;
 }
 
-static int sd_line(const char *buf, int x, int y, FxU16 want, FxU16 got, FxU16 got2,
-                   FxU16 *bad_or, int *lanes, int count)
+static int sd_line(const char *buf, int chip, int x, int y, FxU16 want, FxU16 got, FxU16 got2,
+                   FxU16 *bad_or, int *chips, int count)
 {
     char b[20];
     FxU16 d = (FxU16)(want ^ got);
     int bx = x & ~3, i, bad = d || got != got2;
-    /* one line, < 80 columns: where, lane, wrote -> read twice, verdict,
-       the other 3 pixels of the same 64-bit memory word (this one = ****) */
-    out("    %-5s (%3d,%3d) lane %d  %04x -> %04x %04x  %s  word", buf, x, y, x & 3,
+    /* one line, < 80 columns: where, chip, wrote -> read twice, verdict,
+       the pixels x & ~3 .. +3 around it (this one = ****) */
+    out("    %-5s (%3d,%3d) FB-%c  %04x -> %04x %04x  %s  near", buf, x, y, 'A' + chip,
         want, got, got2, bad ? (count ? "WRONG" : "no   ") : "ok   ");
     for (i = 0; i < 4; i++) {
         if (bx + i == x) out(" ****");
@@ -344,7 +342,7 @@ static int sd_line(const char *buf, int x, int y, FxU16 want, FxU16 got, FxU16 g
         out("          wrong bits %s (%s)\n", b,
             (got & d) == d ? "read 1 instead of 0" : (got & d) == 0 ? "read 0 instead of 1" : "mixed");
         *bad_or |= d;
-        *lanes |= 1 << (x & 3);
+        *chips |= 1 << chip;
         return 1;
     }
     if (got != got2) { out("          second read differs: unstable read\n"); return 1; }
@@ -357,7 +355,7 @@ static void sizing_detail(int saw4)
 {
     FxU32 i0 = IGET(sst->fbiInit0), i1 = IGET(sst->fbiInit1), i2 = IGET(sst->fbiInit2);
     FxU16 r[4], r2[4], bor = 0, z1, z2, z1b, z2b;
-    int nbad = 0, lanes = 0, l, ok4;
+    int nbad = 0, chips = 0, l, ok4;
     ISET(sst->fbiInit0, i0 & ~SST_MEM_FIFO_EN);
     ISET(sst->fbiInit2, i2 | SST_EN_DRAM_REFRESH);
     sst1InitIdleFBI(sstbase);
@@ -366,8 +364,9 @@ static void sizing_detail(int saw4)
     ISET(sst->fbzMode, SST_RGBWRMASK | SST_ZAWRMASK | SST_DRAWBUFFER_FRONT);
     sst1InitIdleFBI(sstbase);
     /* 4 MB check: Z buffer of an 800x600 layout lies in the upper 2 MB */
-    out("  3dfx sizing pixels  (wrote -> read twice; 'word' = same 64-bit word)\n");
+    out("  3dfx sizing pixels  (wrote -> read twice; 'near' = pixels next to it)\n");
     sst1InitSetResolution(sstbase, &SST_VREZ_800X600_60, 1);
+    px_layout(&SST_VREZ_800X600_60);
     sst1InitIdleFBI(sstbase);
     ISET(sst->lfbMode, SST_LFB_ZZ | SST_LFB_WRITEFRONTBUFFER | SST_LFB_READDEPTHABUFFER);
     sst1InitIdleFBI(sstbase);
@@ -378,13 +377,14 @@ static void sizing_detail(int saw4)
     z2 = lfb16(200, 200); z2b = lfb16(200, 200);
     ok4 = z1 == 0xdead && z2 == 0x55aa;
     out("   4 MB check (Z buffer, upper 2 MB):\n");
-    nbad += sd_line("Z", 128, 100, 0xdead, z1, z1b, &bor, &lanes, saw4);
-    nbad += sd_line("Z", 200, 200, 0x55aa, z2, z2b, &bor, &lanes, saw4);
+    nbad += sd_line("Z", px_chip(2, 128, 100), 128, 100, 0xdead, z1, z1b, &bor, &chips, saw4);
+    nbad += sd_line("Z", px_chip(2, 200, 200), 200, 200, 0x55aa, z2, z2b, &bor, &chips, saw4);
     if (!saw4)
         out("     %s\n", ok4 ? "passes now although 3dfx said less: intermittent?"
                            : "'no' = normal for a 2 MB frame buffer (no upper 2 MB)");
     out("   2 MB check, then 1 MB check:\n");
     sst1InitSetResolution(sstbase, &SST_VREZ_640X480_60, 0);
+    px_layout(&SST_VREZ_640X480_60);
     ISET(sst->lfbMode, SST_LFB_565 | SST_LFB_WRITEFRONTBUFFER | SST_LFB_READFRONTBUFFER);
     sst1InitIdleFBI(sstbase);
     lfb16w(50, 100, 0xdead); lfb16w(0, 0, 0x0); lfb16w(638, 479, 0xffff);
@@ -393,20 +393,20 @@ static void sizing_detail(int saw4)
     lfb16w(178, 436, 0xaa55); lfb16w(20, 20, 0x0); lfb16w(400, 400, 0xffff);
     sst1InitIdleFBI(sstbase);
     r[0] = lfb16(50, 100); r2[0] = lfb16(50, 100);
-    nbad += sd_line("front", 50, 100, 0xdead, r[0], r2[0], &bor, &lanes, 1);
+    nbad += sd_line("front", px_chip(0, 50, 100), 50, 100, 0xdead, r[0], r2[0], &bor, &chips, 1);
     ISET(sst->lfbMode, SST_LFB_565 | SST_LFB_READBACKBUFFER);
     sst1InitIdleFBI(sstbase);
     r[1] = lfb16(178, 436); r2[1] = lfb16(178, 436);
-    nbad += sd_line("back", 178, 436, 0xaa55, r[1], r2[1], &bor, &lanes, 1);
+    nbad += sd_line("back", px_chip(1, 178, 436), 178, 436, 0xaa55, r[1], r2[1], &bor, &chips, 1);
     ISET(sst->lfbMode, SST_LFB_565 | SST_LFB_WRITEFRONTBUFFER | SST_LFB_READFRONTBUFFER);
     sst1InitIdleFBI(sstbase);
     lfb16w(10, 10, 0xdead); lfb16w(8, 8, 0x0); lfb16w(340, 340, 0xffff);
     lfb16w(100, 200, 0x5a5a); lfb16w(66, 0, 0x0); lfb16w(360, 360, 0xffff);
     sst1InitIdleFBI(sstbase);
     r[2] = lfb16(10, 10); r2[2] = lfb16(10, 10);
-    nbad += sd_line("front", 10, 10, 0xdead, r[2], r2[2], &bor, &lanes, 1);
+    nbad += sd_line("front", px_chip(0, 10, 10), 10, 10, 0xdead, r[2], r2[2], &bor, &chips, 1);
     r[3] = lfb16(100, 200); r2[3] = lfb16(100, 200);
-    nbad += sd_line("front", 100, 200, 0x5a5a, r[3], r2[3], &bor, &lanes, 1);
+    nbad += sd_line("front", px_chip(0, 100, 200), 100, 200, 0x5a5a, r[3], r2[3], &bor, &chips, 1);
     ISET(sst->lfbMode, SST_LFB_565 | SST_LFB_READBACKBUFFER);
     ISET(sst->fbiInit0, i0);
     ISET(sst->fbiInit1, i1);
@@ -425,8 +425,8 @@ static void sizing_detail(int saw4)
         out("    every read is 0000: nothing written arrives / DRAMs not driving\n");
     else {
         char b[20];
-        out("    lanes with wrong bits:");
-        for (l = 0; l < 4; l++) if (lanes & (1 << l)) out(" %d (%s)", l, fbchip(l));
+        out("    chips with wrong bits:");
+        for (l = 0; l < 4; l++) if (chips & (1 << l)) out("  %s", fb_name(l));
         bits16(b, bor);
         out("\n    bits wrong anywhere: %s\n", b);
         if ((bor & ~0x0080) == 0)
@@ -816,7 +816,6 @@ static FxU16 fbhash(int x, int y, int buf, int inv)
 static FxU32 fb_read32(int x, int y)
 {
     if (opt.sim == SIM_FBADDR) y &= ~(1 << opt.simA);
-    if (opt.sim == SIM_FBSTUCK && g_lfb_rbuf == 0) return lfb_rd32(x, y) | (1UL << (16 + opt.simA));
     return lfb_rd32(x, y);
 }
 
@@ -1025,7 +1024,7 @@ void cfg_save(void)
     for (i = 0; i < card_count(); i++) fprintf(f, "%s %s", i ? "," : "", card_key(i));
     fprintf(f, "\nCARD=%s\n", card_key(g_card));
     fprintf(f, "; For a card MOJO2 does not know: names found with the scope menu (S).\n");
-    fprintf(f, "; FBCHIP = frame buffer DRAM of lane 0,1,2,3: a name (U9) or a position (1-9)\n");
+    fprintf(f, "; FBCHIP = frame buffer DRAM FB-A,B,C,D: a name (U9) or a position (1-9)\n");
     fprintf(f, "FBCHIP=%s,%s,%s,%s\n", g_fbname[0], g_fbname[1], g_fbname[2], g_fbname[3]);
     fprintf(f, "; TEXCHIP = texture DRAM of bank 0,1,2,3 (bank = s odd + 2 * t odd)\n");
     fprintf(f, "TEXCHIP=%s,%s,%s,%s\n", g_txname[0], g_txname[1], g_txname[2], g_txname[3]);
@@ -1045,8 +1044,8 @@ void cfg_save(void)
    take a third of the memory (in whole tile rows), and all three are
    written with a unique value per pixel BEFORE anything is read back, so
    a part that does not hold its own data (aliasing, missing bank) shows. */
-#define FM_W 832                                /* 26 tiles of 32 pixels */
-#define FM_PPR 13                               /* 4 KB pages per tile row */
+#define FM_W 832                                /* 13 tiles of 64 pixels */
+#define FM_PPR 13                               /* 4 KB pages per 32 rows: 2 tiles each */
 
 static FxU16 fmhash(int buf, int x, int y, int inv)
 {
@@ -1122,11 +1121,11 @@ void t_fbfull(void)
         for (buf = 0; buf < 3; buf++) {
             fm_mode(buf);
             for (y = 0; y < rows; y++) {
-                int pg0 = buf * pages + (y >> 5) * FM_PPR;
                 for (x = 0; x < FM_W; x += 2) {
                     FxU32 d = lfb_rd32(x, y);
                     for (k = 0; k < 2; k++) {
-                        int xx = x + k, rg = (pg0 + (xx >> 6)) / 128;
+                        int xx = x + k, c = px_chip(buf, xx, y);
+                        int pg = buf * pages + ((y >> 4) * FM_PPR + (xx >> 6)) / 2, rg = pg / 128;
                         FxU16 e = fmhash(buf, xx, y, inv), g = (FxU16)(k ? d >> 16 : d);
                         if (rg > 7) rg = 7;
                         R.fm_reg_n[rg]++;
@@ -1135,8 +1134,8 @@ void t_fbfull(void)
                         R.fm_err++;
                         R.fm_reg_e[rg]++;
                         R.fm_buf_e[buf]++;
-                        R.fm_xor[xx & 3] |= (FxU16)(g ^ e);
-                        R.fm_reg_x[rg][xx & 3] |= (FxU16)(g ^ e);
+                        R.fm_xor[c] |= (FxU16)(g ^ e);
+                        R.fm_reg_x[rg][c] |= (FxU16)(g ^ e);
                         if (R.fm_err < 50000) {
                             int ob;
                             for (ob = 0; ob < 3; ob++)
@@ -1148,8 +1147,8 @@ void t_fbfull(void)
                             }
                         }
                         if (nshow < 8) {
-                            out("    %s x=%3d y=%3d (~%4lu KB) expect %04x got %04x (xor %04x)\n",
-                                bn[buf], xx, y, (unsigned long)(pg0 + (xx >> 6)) * 4UL, e, g, (FxU16)(e ^ g));
+                            out("    %s x=%3d y=%3d (FB-%c, ~%4lu KB) expect %04x got %04x (xor %04x)\n",
+                                bn[buf], xx, y, 'A' + c, (unsigned long)pg * 4UL, e, g, (FxU16)(e ^ g));
                             nshow++;
                         }
                     }
@@ -1172,7 +1171,7 @@ void t_fbfull(void)
         return;
     }
     res(0, "%lu cell errors in %lu tested pixels\n", R.fm_err, R.fm_n);
-    out("    wrong bits per lane (xor):  %04x %04x %04x %04x\n",
+    out("    wrong bits per chip FB-A..D (xor):  %04x %04x %04x %04x\n",
         R.fm_xor[0], R.fm_xor[1], R.fm_xor[2], R.fm_xor[3]);
     out("    per buffer: front %lu  back %lu  Z/aux %lu\n", R.fm_buf_e[0], R.fm_buf_e[1], R.fm_buf_e[2]);
     out("    per 512 KB of address (. none  o few  # many):\n");
@@ -1199,62 +1198,49 @@ void t_fbfull(void)
                       "       second bank (upper chips, add-on board) or its select lines." : ".");
 }
 
-/* 64-bit memory word = 4 pixels x..x+3 (x multiple of 4) */
+/* the pixels x..x+3 (x multiple of 4): two 32-bit words in the same two chips */
 static void fb_read64(int x, int y, FxU32 *d0, FxU32 *d1)
 {
     *d0 = fb_read32(x, y);
     *d1 = fb_read32(x + 2, y);
-    if (opt.sim == SIM_DQLEAK || opt.sim == SIM_DQDET || opt.sim == SIM_FBLANE) {
-        *d0 = (FxU32)sim_dram(x, (FxU16)*d0) | ((FxU32)sim_dram(x + 1, (FxU16)(*d0 >> 16)) << 16);
-        *d1 = (FxU32)sim_dram(x + 2, (FxU16)*d1) | ((FxU32)sim_dram(x + 3, (FxU16)(*d1 >> 16)) << 16);
-    }
-    if (opt.sim == SIM_LANEBRIDGE) {
-        FxU16 p[4], o[4];
-        int a = opt.simA & 3, c = opt.simB & 3;
-        FxU16 m = (FxU16)(1u << opt.simC);
-        p[0] = (FxU16)*d0; p[1] = (FxU16)(*d0 >> 16); p[2] = (FxU16)*d1; p[3] = (FxU16)(*d1 >> 16);
-        o[a] = p[a]; o[c] = p[c];
-        if ((p[a] ^ p[c]) & m) {
-            if (opt.simB >= 4) {            /* simB+4 = wired-AND variant */
-                if ((sim_rand() % 100) < 85) { p[a] &= (FxU16)~m; p[c] &= (FxU16)~m; }
-            } else {
-                if (sim_rand() & 1) p[a] = (FxU16)((p[a] & ~m) | (o[c] & m));
-                if (sim_rand() & 1) p[c] = (FxU16)((p[c] & ~m) | (o[a] & m));
-            }
-        } else if ((sim_rand() % 100) < 4) { p[a] &= (FxU16)~m; }
-        *d0 = (FxU32)p[0] | ((FxU32)p[1] << 16);
-        *d1 = (FxU32)p[2] | ((FxU32)p[3] << 16);
-    }
 }
 
-/* ---- lane interaction analysis over the 64-bit memory word ---- */
+/* ---- line interaction: does a failing bit follow another data line? ----
+   The bits that are on the memory lines together: the 32 bits of one word,
+   16 in each of its two chips. They are numbered like the PCI AD lines of a
+   565 write: 0-15 = even pixel (FB-A or FB-C), 16-31 = odd pixel (FB-B or
+   FB-D). Up to 2.16 this ran over x mod 4 and mixed two pairs of chips. */
 typedef struct {
-    int nv, vb[4];
-    unsigned long nd[4][64], ed[4][64], ns[4][64], es[4][64];
+    int nv, vb[4];                                /* failing bits, chip*16+bit */
+    unsigned long nd[4][32], ed[4][32], ns[4][32], es[4][32];
     unsigned long n0[4], e0[4], n1[4], e1[4];
-    unsigned long c[4][64][2][2], ce[4][64][2][2];   /* [own][other] counts / errors */
+    unsigned long c[4][32][2][2], ce[4][32][2][2];   /* [own][other] counts / errors */
 } Inter;
 
-static void ia_init(Inter *ia, FxU16 *lanemask)
+static void ia_init(Inter *ia, FxU16 *chipmask)
 {
     int l, b;
     memset(ia, 0, sizeof(*ia));
     for (l = 0; l < 4; l++)
         for (b = 15; b >= 0; b--)
-            if ((lanemask[l] >> b) & 1 && ia->nv < 4) ia->vb[ia->nv++] = l * 16 + b;
+            if ((chipmask[l] >> b) & 1 && ia->nv < 4) ia->vb[ia->nv++] = l * 16 + b;
 }
 
-static void ia_word(Inter *ia, FxU16 *w, FxU16 *g)
+/* one 32-bit word: c0 = chip of its even pixel (0 or 2), w written, g read */
+static void ia_word(Inter *ia, int c0, FxU32 w, FxU32 g)
 {
     int v, j;
+    FxU32 x = w ^ g;
     for (v = 0; v < ia->nv; v++) {
-        int l = ia->vb[v] >> 4, b = ia->vb[v] & 15;
-        int own = (w[l] >> b) & 1, e = ((w[l] ^ g[l]) >> b) & 1;
+        int k = ia->vb[v] & 31;
+        int own, e;
+        if ((ia->vb[v] >> 5) != (c0 >> 1)) continue;
+        own = (int)((w >> k) & 1); e = (int)((x >> k) & 1);
         if (own) { ia->n1[v]++; ia->e1[v] += e; } else { ia->n0[v]++; ia->e0[v] += e; }
-        for (j = 0; j < 64; j++) {
+        for (j = 0; j < 32; j++) {
             int wj;
-            if (j == ia->vb[v]) continue;
-            wj = (w[j >> 4] >> (j & 15)) & 1;
+            if (j == k) continue;
+            wj = (int)((w >> j) & 1);
             if (wj != own) { ia->nd[v][j]++; ia->ed[v][j] += e; }
             else { ia->ns[v][j]++; ia->es[v][j] += e; }
             ia->c[v][j][own][wj]++;
@@ -1276,9 +1262,9 @@ static void ia_report(Inter *ia, int print)
         int l = ia->vb[v] >> 4, b = ia->vb[v] & 15;
         double r0 = rate(ia->e0[v], ia->n0[v]), r1 = rate(ia->e1[v], ia->n1[v]);
         if (ia->e0[v] + ia->e1[v] < 32) continue;
-        for (j = 0; j < 64; j++) {
+        for (j = 0; j < 32; j++) {
             int o;
-            if (j == ia->vb[v]) continue;
+            if (j == (ia->vb[v] & 31)) continue;
             for (o = 0; o < 2; o++) {
                 unsigned long nd = ia->c[v][j][o][!o], ns = ia->c[v][j][o][o];
                 double rd = rate(ia->ce[v][j][o][!o], nd), rs = rate(ia->ce[v][j][o][o], ns);
@@ -1291,7 +1277,7 @@ static void ia_report(Inter *ia, int print)
         R.ia_r0[R.ia_n] = r0; R.ia_r1[R.ia_n] = r1;
         R.ia_p[R.ia_n] = -1;
         if (best >= 0) {
-            R.ia_p[R.ia_n] = best;
+            R.ia_p[R.ia_n] = (ia->vb[v] & 32) + best;           /* chip*16+bit */
             R.ia_rd[R.ia_n] = rate(ia->ed[v][best], ia->nd[v][best]);
             R.ia_rs[R.ia_n] = rate(ia->es[v][best], ia->ns[v][best]);
             R.ia_m[R.ia_n][0][0] = rate(ia->ce[v][best][0][0], ia->c[v][best][0][0]);
@@ -1300,19 +1286,18 @@ static void ia_report(Inter *ia, int print)
             R.ia_m[R.ia_n][1][1] = rate(ia->ce[v][best][1][1], ia->c[v][best][1][1]);
         }
         if (print) {
-            out("    lane %d bit %2d = %s I/O%d: wrong in %4.1f%% of 0s, %4.1f%% of 1s\n",
-                l, b, fbchip(l), fb_io(l, b), r0 * 100, r1 * 100);
+            out("    %s bit %2d = I/O%d: wrong in %4.1f%% of 0s, %4.1f%% of 1s\n",
+                fb_name(l), b, fb_io(l, b), r0 * 100, r1 * 100);
             if (R.ia_p[R.ia_n] >= 0) {
                 int pl = R.ia_p[R.ia_n] >> 4, pb = R.ia_p[R.ia_n] & 15;
                 double (*mm)[2] = R.ia_m[R.ia_n];
-                out("      error rate vs lane %d bit %d:    other=0   other=1\n", pl, pb);
+                out("      error rate vs FB-%c bit %2d:   other=0   other=1\n", 'A' + pl, pb);
                 out("                    wrote 0:       %5.1f%%    %5.1f%%\n", mm[0][0] * 100, mm[0][1] * 100);
                 out("                    wrote 1:       %5.1f%%    %5.1f%%\n", mm[1][0] * 100, mm[1][1] * 100);
-                out("      -> lane %d bit %d and lane %d bit %d INTERFERE\n"
-                    "         (%s I/O%d and %s I/O%d)\n", l, b, pl, pb, fbchip(l), fb_io(l, b), fbchip(pl), fb_io(pl, pb));
-                if (pl == l || (pl & 1) == (l & 1))
-                    out("         (same 32-bit CPU word: PCI AD%d and AD%d)\n",
-                        (l & 1) * 16 + b, (pl & 1) * 16 + pb);
+                out("      -> FB-%c bit %d and FB-%c bit %d INTERFERE\n"
+                    "         (%s I/O%d and %s I/O%d; also PCI AD%d and AD%d of one write)\n",
+                    'A' + l, b, 'A' + pl, pb, fbchip(l), fb_io(l, b), fbchip(pl), fb_io(pl, pb),
+                    (l & 1) * 16 + b, (pl & 1) * 16 + pb);
                 if (mm[1][0] > 0.15 && mm[0][1] < mm[1][0] * 0.25)
                     out("         a 1 only fails next to a 0: lines shorted together, 0 wins\n");
                 else if (mm[0][1] > 0.15 && mm[1][0] < mm[0][1] * 0.25)
@@ -1333,7 +1318,7 @@ static void ia_report(Inter *ia, int print)
 /* one random sweep over both buffers, feeding the interaction analysis */
 static unsigned long ia_sweep(Inter *ia, FxU32 seed)
 {
-    int buf, x, y, l;
+    int buf, x, y;
     unsigned long errs = 0;
     for (buf = 0; buf < 2; buf++) {
         FxU32 sd = mix32(seed * 2 + buf + 0x77);
@@ -1344,16 +1329,13 @@ static unsigned long ia_sweep(Inter *ia, FxU32 seed)
                               hash16(sd ^ ((FxU32)y << 10) ^ (FxU32)(x + 1)));
         sst1InitIdleFBI(sstbase);
         for (y = 0; y < FB_H; y++)
-            for (x = 0; x < FB_W; x += 4) {
-                FxU32 d0, d1;
-                FxU16 w[4], g[4];
-                fb_read64(x, y, &d0, &d1);
-                g[0] = (FxU16)d0; g[1] = (FxU16)(d0 >> 16); g[2] = (FxU16)d1; g[3] = (FxU16)(d1 >> 16);
-                for (l = 0; l < 4; l++) {
-                    w[l] = hash16(sd ^ ((FxU32)y << 10) ^ (FxU32)(x + l));
-                    if (w[l] != g[l]) errs++;
-                }
-                ia_word(ia, w, g);
+            for (x = 0; x < FB_W; x += 2) {
+                FxU32 g = fb_read32(x, y);
+                FxU32 w = (FxU32)hash16(sd ^ ((FxU32)y << 10) ^ (FxU32)x) |
+                          ((FxU32)hash16(sd ^ ((FxU32)y << 10) ^ (FxU32)(x + 1)) << 16);
+                if ((w ^ g) & 0xFFFF) errs++;
+                if ((w ^ g) >> 16) errs++;
+                ia_word(ia, px_chip(buf, x, y), w, g);
             }
     }
     return errs;
@@ -1363,11 +1345,13 @@ static unsigned long ia_sweep(Inter *ia, FxU32 seed)
    For each failing bit (victim) we look only at the writes where it can
    fail (it differs from its partner bit, or - without a partner - it holds
    the value that gets lost) and ask which other condition makes the error
-   rate jump: another data bit of the same 64-bit memory word, a bit of the
-   PREVIOUS CPU write (charge left on a bus line), or an address bit (x, y,
-   buffer = DRAM column / row / bank). This is generic: it works for any
+   rate jump: another data bit of the same 32-bit word (one word = two chips),
+   a bit of the word NEXT to it in the same two chips, a bit of the PREVIOUS
+   CPU write (charge left on a bus line), or an address bit (x, y, buffer =
+   DRAM column / row). This is generic: it works for any
    data or address fault and points at the line that is really involved. */
-#define G_DATA 0          /* 64 data bits of the memory word (lane*16+bit) */
+#define G_DATA 0          /* 32 bits of the same word (AD numbers)         */
+#define G_NEXT 32         /* 32 bits of the word at x ^ 2: same two chips  */
 #define G_PREV 64         /* 32 bits of the previous CPU write (AD0-31)    */
 #define G_X    96         /* 10 bits of the pixel x coordinate             */
 #define G_Y    106        /* 10 bits of y                                  */
@@ -1391,9 +1375,14 @@ static int prev_word(FxU32 sd, int x, int y, FxU32 *w)
     return 1;
 }
 
+static FxU32 sweep_word(FxU32 sd, int x, int y)
+{
+    return (FxU32)sweep_px(sd, x, y) | ((FxU32)sweep_px(sd, x + 1, y) << 16);
+}
+
 static void gate_sweep(Gate *gt, FxU32 seed)
 {
-    int buf, x, y, l, v, j;
+    int buf, x, y, v, j;
     for (buf = 0; buf < 2; buf++) {
         FxU32 sd = mix32(seed * 2 + buf + 0x77);
         lfb_mode_rw(buf, buf);
@@ -1402,26 +1391,26 @@ static void gate_sweep(Gate *gt, FxU32 seed)
                 fb_write_pair(x, y, sweep_px(sd, x, y), sweep_px(sd, x + 1, y));
         sst1InitIdleFBI(sstbase);
         for (y = 0; y < FB_H; y++) {
-            for (x = 0; x < FB_W; x += 4) {
-                FxU32 d0, d1, pw[2];
-                int havep[2];
-                FxU16 w[4], g[4];
-                fb_read64(x, y, &d0, &d1);
-                g[0] = (FxU16)d0; g[1] = (FxU16)(d0 >> 16); g[2] = (FxU16)d1; g[3] = (FxU16)(d1 >> 16);
-                for (l = 0; l < 4; l++) w[l] = sweep_px(sd, x + l, y);
-                havep[0] = prev_word(sd, x, y, &pw[0]);
-                havep[1] = prev_word(sd, x + 2, y, &pw[1]);
+            for (x = 0; x < FB_W; x += 2) {
+                FxU32 g, w, nx, pr;
+                int hp, c0 = px_chip(buf, x, y), hit = 0;
+                for (v = 0; v < gt->nv; v++) if ((gt->vb[v] >> 5) == (c0 >> 1)) hit = 1;
+                if (!hit) continue;                 /* no failing bit in these two chips */
+                g = fb_read32(x, y);
+                w = sweep_word(sd, x, y);
+                nx = sweep_word(sd, x ^ 2, y);
+                hp = prev_word(sd, x, y, &pr);
                 for (v = 0; v < gt->nv; v++) {
-                    int vl = gt->vb[v] >> 4, vbit = gt->vb[v] & 15, p = gt->pv[v];
-                    int own = (w[vl] >> vbit) & 1, err = ((w[vl] ^ g[vl]) >> vbit) & 1;
-                    int px = x + vl, hp = havep[vl >> 1];
-                    FxU32 pr = pw[vl >> 1];
-                    if (p >= 0) { if (((w[p >> 4] >> (p & 15)) & 1) == own) continue; }
+                    int k = gt->vb[v] & 31, p = gt->pv[v], own, err, px = x + (k >> 4);
+                    if ((gt->vb[v] >> 5) != (c0 >> 1)) continue;
+                    own = (int)((w >> k) & 1); err = (int)(((w ^ g) >> k) & 1);
+                    if (p >= 0) { if ((int)((w >> (p & 31)) & 1) == own) continue; }
                     else if (own != gt->want[v]) continue;
                     gt->nb[v]++; gt->eb[v] += err;
-                    for (j = 0; j < 64; j++) {
-                        int b = (w[j >> 4] >> (j & 15)) & 1;
+                    for (j = 0; j < 32; j++) {
+                        int b = (int)((w >> j) & 1), q = (int)((nx >> j) & 1);
                         gt->n[v][G_DATA + j][b]++; gt->e[v][G_DATA + j][b] += err;
+                        gt->n[v][G_NEXT + j][q]++; gt->e[v][G_NEXT + j][q] += err;
                     }
                     if (hp)
                         for (j = 0; j < 32; j++) {
@@ -1441,12 +1430,13 @@ static void gate_sweep(Gate *gt, FxU32 seed)
     }
 }
 
+/* vl = the failing bit's chip */
 static void gate_name(char *o, int j, int vl)
 {
     if (j < G_PREV) {
-        int l = j >> 4, b = j & 15;
-        if ((l >> 1) == (vl >> 1)) sprintf(o, "lane %d bit %d (AD%d, same CPU write)", l, b, (l & 1) * 16 + b);
-        else sprintf(o, "lane %d bit %d (other CPU write, same memory word)", l, b);
+        int l = (vl & 2) + ((j >> 4) & 1), b = j & 15;
+        if (j < G_NEXT) sprintf(o, "FB-%c bit %d (AD%d, same 32-bit word)", 'A' + l, b, j);
+        else sprintf(o, "FB-%c bit %d of the word next to it", 'A' + l, b);
     } else if (j < G_X) sprintf(o, "AD%d of the PREVIOUS CPU write", j - G_PREV);
     else if (j < G_Y) sprintf(o, "pixel x bit %d", j - G_X);
     else if (j < G_BUF) sprintf(o, "pixel y bit %d", j - G_Y);
@@ -1476,7 +1466,7 @@ static void gate_test(void)
         char nm[80];
         for (j = 0; j < G_N; j++) {
             double r0, r1, hi, lo, d;
-            if (j == gt.vb[v] || j == gt.pv[v]) continue;
+            if (j == (gt.vb[v] & 31) || (gt.pv[v] >= 0 && j == (gt.pv[v] & 31))) continue;
             if (gt.n[v][j][0] < 150 || gt.n[v][j][1] < 150) continue;
             r0 = rate(gt.e[v][j][0], gt.n[v][j][0]); r1 = rate(gt.e[v][j][1], gt.n[v][j][1]);
             hi = r0 > r1 ? r0 : r1; lo = r0 > r1 ? r1 : r0; d = hi - lo;
@@ -1484,14 +1474,14 @@ static void gate_test(void)
             if (d > bd) { sd2 = bd; second = best; bd = d; best = j; }
             else if (d > sd2) { sd2 = d; second = j; }
         }
-        out("    lane %d bit %d (%s, AD%d)%s:\n      wrong in %.1f%% of %lu such writes\n", vl, vb,
-            fbchip(vl), (vl & 1) * 16 + vb,
+        out("    %s bit %d (AD%d)%s:\n      wrong in %.1f%% of %lu such writes\n", fb_name(vl), vb,
+            (vl & 1) * 16 + vb,
             gt.pv[v] >= 0 ? " where it differs from its partner" : " holding the failing value",
             base * 100, gt.nb[v]);
         R.ia_base[v] = base;
         if (best < 0) {
-            out("      no other condition changes the rate: it fails at random (a leak or\n"
-                "      a marginal level), not because of a third line or an address\n");
+            out("      no single other condition changes the rate: not a third line, not an\n"
+                "      address. At random, or many lines together (value map in 4c)\n");
             continue;
         }
         any = 1;
@@ -1507,13 +1497,13 @@ static void gate_test(void)
                 rate(gt.e[v][second][1], gt.n[v][second][1]) * 100,
                 rate(gt.e[v][second][0], gt.n[v][second][0]) * 100);
         }
-        if (best < G_PREV && ((best >> 4) >> 1) == (vl >> 1))
-            out("      -> a THIRD line of the same 32-bit write takes part: the fault sits\n"
-                "         where these lines meet (the FBI's input / data path), or the\n"
-                "         three traces run together on the board\n");
+        if (best < G_NEXT)
+            out("      -> a THIRD line of the same 32-bit word takes part: the fault sits\n"
+                "         where these lines meet (the FBI, on the way in or at its memory\n"
+                "         pins), or the three traces run together on the board\n");
         else if (best < G_PREV)
-            out("      -> depends on another chip's data in the same memory word: the\n"
-                "         DRAM data bus side (FBI memory pins, DQ traces, DRAM pins)\n");
+            out("      -> depends on the word before or after it on the same memory lines:\n"
+                "         charge left on the DQ line (FBI memory pins, trace, DRAM pin)\n");
         else if (best < G_X)
             out("      -> depends on the PREVIOUS write: charge or coupling left on a bus\n"
                 "         line from one PCI cycle to the next (PCI lines, FBI input)\n");
@@ -1521,7 +1511,7 @@ static void gate_test(void)
             out("      -> depends on the address: a DRAM address line (MA), RAS/CAS or\n"
                 "         one page/row region; check the address lines and arrays\n");
         else
-            out("      -> only one buffer: the DRAM bank/address side, not the data line\n");
+            out("      -> only one buffer: a part of that DRAM (address), not its data line\n");
     }
     if (!any) out("    no gate found for any failing bit\n");
 }
@@ -1562,7 +1552,7 @@ static unsigned long pt_cpu(int ws, int mode, FxU32 seed, FxU16 *xm)
             g[0] = (FxU16)d0; g[1] = (FxU16)(d0 >> 16); g[2] = (FxU16)d1; g[3] = (FxU16)(d1 >> 16);
             for (l = 0; l < 4; l++) {
                 FxU16 w = konst ? 0xFFFF : hash16(seed ^ ((FxU32)y << 10) ^ (FxU32)(x + l));
-                if (g[l] != w) { e++; xm[l] |= (FxU16)(g[l] ^ w); }
+                if (g[l] != w) { e++; xm[px_chip(0, x + l, y)] |= (FxU16)(g[l] ^ w); }
             }
         }
     return e;
@@ -1574,8 +1564,7 @@ static unsigned long pt_fbi(FxU16 *xm)
     unsigned long e = 0;
     /* columns in pairs: white white black black ... so every 32-bit read
        flips all data lines against the previous one. Drawn twice, the second
-       time inverted, so every lane holds 1s once and 0s once (2.2: before,
-       lanes 2+3 only ever held 0s and a stuck-0 bit there stayed hidden). */
+       time inverted, so every pixel holds 1s once and 0s once. */
     for (inv = 0; inv < 2; inv++) {
         r_reset_state();
         for (x = 0; x < 256; x++)
@@ -1590,7 +1579,7 @@ static unsigned long pt_fbi(FxU16 *xm)
                 g[0] = (FxU16)d0; g[1] = (FxU16)(d0 >> 16); g[2] = (FxU16)d1; g[3] = (FxU16)(d1 >> 16);
                 for (l = 0; l < 4; l++) {
                     FxU16 w = ((((x + l) >> 1) & 1) ^ inv) ? 0x0000 : 0xFFFF;
-                    if (g[l] != w) { e++; xm[l] |= (FxU16)(g[l] ^ w); }
+                    if (g[l] != w) { e++; xm[px_chip(0, x + l, y)] |= (FxU16)(g[l] ^ w); }
                 }
             }
     }
@@ -1599,14 +1588,14 @@ static unsigned long pt_fbi(FxU16 *xm)
 
 
 /* FBI draws Gouraud ramps (no dithering, no CPU pixel data). Unlike fills
-   and stripes, the four lanes of one memory word get DIFFERENT values.
+   and stripes, the two chips of one memory word get DIFFERENT values.
    Rows of a band are identical, so each column is checked against the
-   majority of its band. *mixed counts words where lane 1 and lane 3
-   differ in bit 7 (to show that combination was really drawn). */
+   majority of its band. *mixed counts column pairs whose two chips differ
+   in bit 7 (to show that combination was really drawn). */
 static unsigned long pt_ramp(FxU16 *xm, unsigned long *tested, unsigned long *mixed)
 {
     static FxU16 px[16][64];
-    int band, x, y, l;
+    int band, x, y;
     unsigned long e = 0;
     *tested = 0; *mixed = 0;
     for (band = 0; band < 4; band++) {
@@ -1635,10 +1624,6 @@ static unsigned long pt_ramp(FxU16 *xm, unsigned long *tested, unsigned long *mi
                 fb_read64(x, y0 + y, &d0, &d1);
                 px[y][x] = (FxU16)d0; px[y][x + 1] = (FxU16)(d0 >> 16);
                 px[y][x + 2] = (FxU16)d1; px[y][x + 3] = (FxU16)(d1 >> 16);
-                if (opt.sim == SIM_FBLANE) {
-                    for (l = 0; l < 4; l++)
-                        if (((x + l) & 3) == (opt.simA & 3)) px[y][x + l] &= (FxU16)~(1u << opt.simB);
-                }
             }
         for (x = 0; x < 64; x++) {
             /* majority value of the column */
@@ -1650,9 +1635,9 @@ static unsigned long pt_ramp(FxU16 *xm, unsigned long *tested, unsigned long *mi
             }
             for (y = 0; y < 16; y++) {
                 (*tested)++;
-                if (px[y][x] != px[best][x]) { e++; xm[x & 3] |= (FxU16)(px[y][x] ^ px[best][x]); }
+                if (px[y][x] != px[best][x]) { e++; xm[px_chip(0, x, y0 + y)] |= (FxU16)(px[y][x] ^ px[best][x]); }
             }
-            if ((x & 3) == 3 && ((px[best][x] ^ px[best][x - 2]) & 0x80)) (*mixed)++;
+            if ((x & 1) && ((px[best][x] ^ px[best][x - 1]) & 0x80)) (*mixed)++;
         }
     }
     return e;
@@ -1685,7 +1670,7 @@ static void pt_test(void)
     unsigned long ntest = 0, nmix = 0;
     unsigned long n = (unsigned long)FB_W * PT_H;
     int s;
-    sub("memory or PCI write path?  (wrong/tested pixels, wrong bits per lane)");
+    sub("memory or PCI write path?  (wrong/tested pixels, wrong bits FB-A..D)");
     R.pt_e0 = R.pt_e1 = 0;
     for (s = 0; s < 3; s++) {
         R.pt_e0 += pt_cpu(0, 0, 0x5150 + s, x0);
@@ -1703,9 +1688,9 @@ static void pt_test(void)
     pt_line("CPU writes FFFF, 0 write wait states", R.pt_eff, n, xf);
     pt_line("CPU random, one write at a time", R.pt_eiso, n, xi);
     pt_line("FBI draws stripes (no CPU data)", R.pt_erd, 512UL * PT_H, xr);
-    pt_line("FBI draws ramps, lanes differ (2.0)", R.pt_eramp, ntest, xg);
+    pt_line("FBI draws ramps, chips differ (2.0)", R.pt_eramp, ntest, xg);
     out("    (ramps: each column vs. its band - finds errors that come and go;\n"
-        "     %lu words had lane 1 bit 7 != lane 3 bit 7)\n", nmix);
+        "     in %lu column pairs the two chips of a word differed in bit 7)\n", nmix);
     out("    (0 write wait states = 3dfx default, 1 = SET SST_SLOWPCIWR=1)\n");
     if (fb_alias_fault() && !(R.pt_e0 > 100 && R.pt_e1 * 5 < R.pt_e0)) {
         out("    -> the cells alias (see above): that alone makes CPU-written random data\n"
@@ -1725,7 +1710,7 @@ static void pt_test(void)
             "       checks FBI-drawn data against exact values and has the final word.\n",
             pt_ratio());
     } else if (R.pt_e0 > 100 && R.pt_eramp) {
-        out("    -> the FBI's OWN writes fail too when the lanes of a memory word\n"
+        out("    -> the FBI's OWN writes fail too when the two chips of a memory word\n"
             "       differ (ramps), but not when they are equal (fills, stripes):\n"
             "       not the PCI bus. The FBI -> DRAM data lines of those bits are\n"
             "       disturbed during writes (DRAM pin, trace, via, FBI pin).\n");
@@ -1746,10 +1731,6 @@ static void pt_test(void)
 
 static void fb_write_pair(int x, int y, FxU16 a, FxU16 b)
 {
-    if (opt.sim == SIM_FBLANE) {
-        if ((x & 3) == opt.simA) a &= (FxU16)~(1u << opt.simB);
-        if (((x + 1) & 3) == opt.simA) b &= (FxU16)~(1u << opt.simB);
-    }
     if (opt.sim == SIM_FBADDR) y &= ~(1 << opt.simA);
     lfb_wr32(x, y, sim_wr((FxU32)a | ((FxU32)b << 16), WP_LFB16));
 }
@@ -1775,8 +1756,8 @@ void t_fb(void)
         out("  4 MB board, DRAM banking on: banking interleaves both banks, so the buffers\n"
             "  below touch both, but only 1.83 of 4 MB are tested (all of it: section 4d).\n");
     out("  Layout 800x600, front + back buffer = 1.83 of 2 MB tested through the LFB.\n"
-        "  'lane' = pixel column x mod 4 = one 16-bit slice of the 64-bit memory bus,\n"
-        "  normally one DRAM chip. Use the scope menu (lane identify) to see which.\n");
+        "  Every pixel is counted for the DRAM chip that holds it: FB-A .. FB-D carry\n"
+        "  FB_DATA 0-15, 16-31, 32-47, 48-63. Scope menu S -> C finds them on a board.\n");
     sst1InitIdle(sstbase);
     i0 = IGET(sst->fbiInit0);
     ISET(sst->fbiInit0, i0 & ~SST_MEM_FIFO_EN);
@@ -1786,15 +1767,18 @@ void t_fb(void)
     wait_render("fbzMode");
 
     /* ---- data bits ---- */
-    sub("data lines: walking 1 / walking 0 per lane, lanes carry different bits");
+    sub("data lines: walking 1 / walking 0 per chip, neighbours carry different bits");
     np = npat16(pats);
     for (buf = 0; buf < 2; buf++) {
         lfb_mode_rw(buf, buf);
         for (i = 0; i < np; i++) {
             for (g = 0; g < 16; g++) {
-                int gx = (g * 48) & ~3, gy = g * 37 + buf;
+                int gx = (g * 48) & ~3, gy = g * 37 + buf, c;
                 FxU16 v[4], got[4];
                 FxU32 d0, d1;
+                /* spots in turn in the tiles of FB-A/B and of FB-C/D */
+                if ((px_chip(buf, gx, gy) >> 1) != (g & 1)) gx ^= 64;
+                c = px_chip(buf, gx, gy);
                 for (l = 0; l < 4; l++) {
                     v[l] = rotl16(pats[i], 4 * l);
                     if ((i & 1) && (l & 1)) v[l] = (FxU16)~v[l];
@@ -1806,19 +1790,19 @@ void t_fb(void)
                 got[0] = (FxU16)d0; got[1] = (FxU16)(d0 >> 16);
                 got[2] = (FxU16)d1; got[3] = (FxU16)(d1 >> 16);
                 for (l = 0; l < 4; l++) {
-                    R.fb_s0[l] |= (FxU16)(v[l] & ~got[l]);
-                    R.fb_s1[l] |= (FxU16)(~v[l] & got[l]);
+                    R.fb_s0[c + (l & 1)] |= (FxU16)(v[l] & ~got[l]);
+                    R.fb_s1[c + (l & 1)] |= (FxU16)(~v[l] & got[l]);
                 }
             }
         }
     }
-    lane_table("front+back buffer", R.fb_s0, R.fb_s1);
+    chip_table("front+back buffer", R.fb_s0, R.fb_s1);
     {
         FxU16 m[4];
         int bad = 0;
         for (l = 0; l < 4; l++) { m[l] = (FxU16)(R.fb_s0[l] | R.fb_s1[l]); bad |= m[l]; }
         R.fbdata.pass = !bad;
-        if (bad) { res(0, "frame buffer data bits wrong:\n"); lane_classify(m, "FB DRAM", 0); }
+        if (bad) { res(0, "frame buffer data bits wrong:\n"); chip_classify(m); }
         else res(1, "all 64 frame buffer data lines OK\n");
     }
 
@@ -1850,12 +1834,12 @@ void t_fb(void)
                         bridge_add(((FxU32)fbhash(x + 1, y, buf, inv) << 16) | fbhash(x, y, buf, inv), d);
                     for (k = 0; k < 2; k++) {
                         FxU16 got = (FxU16)(k ? d >> 16 : d), exp = fbhash(x + k, y, buf, inv);
-                        int xx = x + k, b;
+                        int xx = x + k, b, c = px_chip(buf, xx, y);
                         if (got == exp) continue;
                         errs++;
-                        R.fb_xor[xx & 3] |= (FxU16)(got ^ exp);
-                        R.fb_map[buf][xx & 1][y / 40]++;
-                        R.fb_bufmask[buf][xx & 1] |= (FxU16)(got ^ exp);
+                        R.fb_xor[c] |= (FxU16)(got ^ exp);
+                        R.fb_map[buf][c][y / 40]++;
+                        R.fb_bufmask[buf][c] |= (FxU16)(got ^ exp);
                         if (errs < 100000) for (b = 0; b < 10; b++) {
                             int ax = xx ^ (1 << b), ay = y ^ (1 << b);
                             if (ax < FB_W && got == fbhash(ax, y, buf, inv)) R.fb_alias_x[b]++;
@@ -1863,8 +1847,8 @@ void t_fb(void)
                         }
                         if (errs < 100000 && got == fbhash(xx, y, !buf, inv)) R.fb_alias_buf++;
                         if (nshow < 8) {
-                            out("    %s x=%3d y=%3d expect %04x got %04x (xor %04x)\n",
-                                buf ? "back " : "front", xx, y, exp, got, got ^ exp);
+                            out("    %s x=%3d y=%3d (FB-%c) expect %04x got %04x (xor %04x)\n",
+                                buf ? "back " : "front", xx, y, 'A' + c, exp, got, got ^ exp);
                             nshow++;
                         }
                     }
@@ -1882,23 +1866,24 @@ void t_fb(void)
     else {
         int b, any = 0;
         res(0, "%lu pixel errors.\n", errs);
-        out("    wrong bits per lane (xor):  %04x %04x %04x %04x\n",
+        out("    wrong bits per chip FB-A..D (xor):  %04x %04x %04x %04x\n",
             R.fb_xor[0], R.fb_xor[1], R.fb_xor[2], R.fb_xor[3]);
         {
             int bb, pp, band;
             out("    error map, 40-row bands top->bottom (. none  o few  # many):\n");
             for (bb = 0; bb < 2; bb++)
-                for (pp = 0; pp < 2; pp++) {
+                for (pp = 0; pp < 4; pp++) {
                     char line[20];
                     unsigned long tot = 0;
                     for (band = 0; band < 15; band++) {
                         unsigned long c = R.fb_map[bb][pp][band];
                         tot += c;
-                        line[band] = (char)(c == 0 ? '.' : c < 400 ? 'o' : '#');
+                        line[band] = (char)(c == 0 ? '.' : c < 200 ? 'o' : '#');
                     }
                     line[15] = 0;
-                    out("      %s buffer %s pixels: %s  %7lu errors  bits %04x\n",
-                        bb ? "back " : "front", pp ? "odd " : "even", line, tot, R.fb_bufmask[bb][pp]);
+                    if (!tot) continue;
+                    out("      %s buffer FB-%c: %s  %7lu errors  bits %04x\n",
+                        bb ? "back " : "front", 'A' + pp, line, tot, R.fb_bufmask[bb][pp]);
                 }
         }
         for (b = 0; b < 10; b++) {
@@ -1912,14 +1897,14 @@ void t_fb(void)
         else out("    -> scattered cell errors: weak DRAM, refresh, or power noise\n");
         bridge_report("bit ", &R.fb_ka, &R.fb_jb);
     }
-    /* ---- which other line does a failing bit follow? (64-bit word) ---- */
+    /* ---- which other line does a failing bit follow? (32-bit word) ---- */
     R.ia_n = 0;
     if (errs || !R.fbdata.pass) {
         static Inter ia;
         FxU16 lm[4];
         int s;
         for (l = 0; l < 4; l++) lm[l] = (FxU16)(R.fb_xor[l] | R.fb_s0[l] | R.fb_s1[l]);
-        sub("lane interaction: does a failing bit depend on another lane's data?");
+        sub("line interaction: does a failing bit depend on another data line?");
         ia_init(&ia, lm);
         for (s = 0; s < 3; s++) ia_sweep(&ia, (FxU32)s + 1);
         ia_report(&ia, 1);
@@ -2012,7 +1997,7 @@ static void wm_run(int f, FxU32 seed)
                 e = wm_exp(f, w[l], slot);
                 xr = (FxU16)(g[l] ^ e);
                 R.wp_n[f]++;
-                if (xr) { R.wp_e[f]++; R.wp_pos[f][l] |= xr; }
+                if (xr) { R.wp_e[f]++; R.wp_pos[f][px_chip(0, px, y)] |= xr; }
                 for (b = 0; b < 16; b++) {
                     int a = wm_ad(f, slot, b);
                     if (a < 0) continue;
@@ -2069,7 +2054,7 @@ static void ff_run(FxU32 seed, unsigned long *misplaced, unsigned long *missing)
                 int b;
                 R.ff_n++;
                 if (g == pre && e != pre) { (*missing)++; R.ff_e++; continue; }
-                if (xr) { R.ff_e++; R.ff_lane[x & 3] |= xr; }
+                if (xr) { R.ff_e++; R.ff_chip[px_chip(0, x, FF_Y + y)] |= xr; }
                 for (b = 0; b < 16; b++) {
                     int a = wm_ad(2, 0, b);
                     R.ff_adn[a]++;
@@ -2080,7 +2065,7 @@ static void ff_run(FxU32 seed, unsigned long *misplaced, unsigned long *missing)
 }
 
 /* FBI-drawn Gouraud bands: 32 bands of 64 x 2 pixels, each with its own
-   start colour and step per channel, so the four lanes of a memory word
+   start colour and step per channel, so the two chips of a memory word
    always differ. The exact value of every pixel is known once the pixel
    centre convention is found (the offset that matches most pixels). */
 #define GB_N 32
@@ -2156,14 +2141,14 @@ static void gb_run(FxU32 seed)
                 int sx = (i & 7) * 64 + x;
                 FxU16 g = px[2 * (i >> 3) + y][sx], xr = (FxU16)(g ^ gb_exp(&bands[i], x, best));
                 R.gb_n++;
-                if (xr) { R.gb_e++; be++; R.gb_lane[sx & 3] |= xr; }
+                if (xr) { R.gb_e++; be++; R.gb_chip[px_chip(0, sx, GB_Y + 2 * (i >> 3) + y)] |= xr; }
             }
         if (be > 64) R.gb_bands_bad++;
     }
 }
 
-/* which lanes of a 4-lane error mask set hold errors on stored bit b */
-static int lanes_with(FxU16 *m, int b)
+/* which of the four chips hold errors on stored bit b */
+static int chips_with(FxU16 *m, int b)
 {
     int l, s = 0;
     for (l = 0; l < 4; l++) if ((m[l] >> b) & 1) s |= 1 << l;
@@ -2183,15 +2168,15 @@ int wp_line_text(int a, char *buf)
 static double wp_rate(int f, int a) { return rate(R.wp_ade[f][a], R.wp_adn[f][a]); }
 
 /* 4b's exact FBI-drawn checks (1-pixel fills, Gouraud bands) fail on
-   particular lanes: the FBI's own writes are corrupted too. This overrules
+   particular chips: the FBI's own writes are corrupted too. This overrules
    section 4's stripes (bit pairs always equal) and ramps (compared only
    with themselves), which cannot see such a fault. */
 int fbi_drawn_fails_4b(void)
 {
-    return R.wpath.ran && ((R.gb_e && R.gb_lanespec) || (R.ff_e && R.ff_lanespec));
+    return R.wpath.ran && ((R.gb_e && R.gb_chipspec) || (R.ff_e && R.ff_chipspec));
 }
 
-/* 2.7: when (nearly) every bit of every lane fails, every AD line "follows"
+/* 2.7: when (nearly) every bit of every chip fails, every AD line "follows"
    its errors in every format simply because every memory bit is wrong:
    the per-line classification means nothing then. */
 static int popc16(FxU16 v) { int n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
@@ -2233,15 +2218,15 @@ static void wp_classify(void)
         r555 = wp_rate(1, a); r888 = wp_rate(2, a);
         if (inf555) {
             ad555 = r555 >= 0.3 * r565;
-            /* memory bit p on this slot's lanes, now carrying AD a-1 */
-            pos555 = p != 5 && (lanes_with(R.wp_pos[1], p) & (slot ? 0xA : 0x5)) &&
+            /* memory bit p in this slot's chips, now carrying AD a-1 */
+            pos555 = p != 5 && (chips_with(R.wp_pos[1], p) & (slot ? 0xA : 0x5)) &&
                      wp_rate(1, slot * 16 + p - 1) >= 0.3 * r565;
         }
         if (obs888) ad888 = r888 >= 0.3 * r565;
         {
             int a2 = wm_ad(2, 0, p);
-            pos888 = a2 != a && (lanes_with(R.wp_pos[2], p) & (slot ? 0xA : 0x5)) &&
-                     !(lanes_with(R.wp_pos[2], p) & (slot ? 0x5 : 0xA)) &&
+            pos888 = a2 != a && (chips_with(R.wp_pos[2], p) & (slot ? 0xA : 0x5)) &&
+                     !(chips_with(R.wp_pos[2], p) & (slot ? 0x5 : 0xA)) &&
                      wp_rate(2, a2) >= 0.15 * r565;
         }
         if ((pos555 || pos888) && !ad555 && !ad888) { R.wp_cls[a] = WPL_STORED; nstored++; }
@@ -2251,24 +2236,24 @@ static void wp_classify(void)
         else if ((ad555 || !inf555) && obs888 && !ad888 && !pos888) { R.wp_cls[a] = WPL_PACK16; npack++; }
         else { R.wp_cls[a] = WPL_UNCLEAR; nunc++; }
     }
-    /* FIFO fills: errors that follow lanes (DRAM side) or c1 bits (FIFO) */
+    /* FIFO fills: errors that follow chips (DRAM side) or c1 bits (FIFO) */
     {
-        int b, lanespec = 0, allspread = 0;
+        int b, spec = 0, allspread = 0;
         for (b = 0; b < 16; b++) {
-            int s = lanes_with(R.ff_lane, b);
+            int s = chips_with(R.ff_chip, b);
             if (!s) continue;
-            if (s == 0xF) allspread = 1; else lanespec = 1;
+            if (s == 0xF) allspread = 1; else spec = 1;
         }
-        R.ff_lanespec = lanespec && !allspread;
+        R.ff_chipspec = spec && !allspread;
     }
     {
-        int b, lanespec = 0, allspread = 0;
+        int b, spec = 0, allspread = 0;
         for (b = 0; b < 16; b++) {
-            int s = lanes_with(R.gb_lane, b);
+            int s = chips_with(R.gb_chip, b);
             if (!s) continue;
-            if (s == 0xF) allspread = 1; else lanespec = 1;
+            if (s == 0xF) allspread = 1; else spec = 1;
         }
-        R.gb_lanespec = lanespec && !allspread && R.gb_bands_bad < 4;
+        R.gb_chipspec = spec && !allspread && R.gb_bands_bad < 4;
     }
     R.wp_class = WPC_NONE;
     if (npci) R.wp_class = WPC_PCI;
@@ -2279,15 +2264,15 @@ static void wp_classify(void)
         for (a = 0; a < 32; a++)
             if (R.wp_cls[a] == WPL_AD && R.ff_adn[a] > 500) {
                 testable = 1;
-                if (rate(R.ff_ade[a], R.ff_adn[a]) >= 0.3 * wp_rate(0, a) && !R.ff_lanespec) fifo = 1;
+                if (rate(R.ff_ade[a], R.ff_adn[a]) >= 0.3 * wp_rate(0, a) && !R.ff_chipspec) fifo = 1;
             }
         R.wp_class = fifo ? WPC_FIFO : WPC_LFBPATH;
         (void)testable;
     } else if (npack && npack >= nstored) R.wp_class = WPC_PACK16;
-    else if (nstored) R.wp_class = (R.gb_e && R.gb_lanespec) || (R.ff_e && R.ff_lanespec)
+    else if (nstored) R.wp_class = (R.gb_e && R.gb_chipspec) || (R.ff_e && R.ff_chipspec)
                                    ? WPC_MEMSIDE_DRAM : WPC_MEMSIDE_FBI;
     else if (nunc) R.wp_class = WPC_UNCLEAR;
-    else if ((R.gb_e && R.gb_lanespec) || (R.ff_e && R.ff_lanespec)) R.wp_class = WPC_MEMSIDE_DRAM;
+    else if ((R.gb_e && R.gb_chipspec) || (R.ff_e && R.ff_chipspec)) R.wp_class = WPC_MEMSIDE_DRAM;
 }
 
 static void wm_line(const char *what, unsigned long e, unsigned long n, FxU16 *m, const char *extra)
@@ -2310,7 +2295,7 @@ void t_wpath(void)
     memset(R.wp_adn, 0, sizeof(R.wp_adn)); memset(R.wp_ade, 0, sizeof(R.wp_ade));
     memset(R.wp_pos, 0, sizeof(R.wp_pos)); memset(R.wp_ad, 0, sizeof(R.wp_ad));
     memset(R.ff_adn, 0, sizeof(R.ff_adn)); memset(R.ff_ade, 0, sizeof(R.ff_ade));
-    memset(R.ff_lane, 0, sizeof(R.ff_lane)); memset(R.gb_lane, 0, sizeof(R.gb_lane));
+    memset(R.ff_chip, 0, sizeof(R.ff_chip)); memset(R.gb_chip, 0, sizeof(R.gb_chip));
     R.ff_n = R.ff_e = R.ff_ad = 0; R.gb_n = R.gb_e = 0; R.gb_bands_bad = 0;
     R.wp_ka = R.wp_jb = -1;
     out("  The same random data in three pixel formats: each format puts a PCI AD\n"
@@ -2339,13 +2324,13 @@ void t_wpath(void)
     lfb_mode_rw(0, 0);
     wp_classify();
 
-    out("    %-38s %13s  wrong bits, lane 0-3\n", "path", "wrong/tested");
+    out("    %-38s %13s  wrong bits, FB-A..D\n", "path", "wrong/tested");
     for (f = 0; f < 3; f++) wm_line(wm_name[f], R.wp_e[f], R.wp_n[f], R.wp_pos[f], NULL);
     ex[0] = 0;
     if (misplaced || missing) sprintf(ex, "\n      (%lu misplaced, %lu missing)", misplaced, missing);
-    wm_line("FIFO register c1 -> 1-pixel fills", R.ff_e, R.ff_n, R.ff_lane, ex);
+    wm_line("FIFO register c1 -> 1-pixel fills", R.ff_e, R.ff_n, R.ff_chip, ex);
     sprintf(ex, "  (centre %s)", R.gb_off == 0 ? "0" : R.gb_off == 1 ? "+0.5" : "+1");
-    wm_line("FBI-drawn bands, lanes differ", R.gb_e, R.gb_n, R.gb_lane, ex);
+    wm_line("FBI-drawn bands, chips differ", R.gb_e, R.gb_n, R.gb_chip, ex);
 
     if (R.wp_e[0] | R.wp_e[1] | R.wp_e[2]) {
         out("  -- per AD line (rate = wrong / tested writes of that line):\n");
@@ -2399,7 +2384,7 @@ void t_wpath(void)
         break;
     case WPC_MEMSIDE_DRAM:
         res(0, "the error stays on the same memory bit whatever AD line carries it,\n"
-               "         and FBI-drawn data fails on the same lanes: the DRAM data bus side\n"
+               "         and FBI-drawn data fails in the same chip(s): the DRAM data bus side\n"
                "         (DRAM pins, DQ traces/vias, FBI memory pins, the DRAM itself)\n");
         if (R.pt_ran && R.pt_e0 > 100 && !pt_ramp_major())
             out("         This overrules section 4's hint at the CPU write path: the exact\n"
@@ -2407,7 +2392,7 @@ void t_wpath(void)
                 "         not see it.\n");
         break;
     case WPC_WHOLEBUS:
-        res(0, "nearly every bit of every lane fails, in every format and for FBI-drawn\n"
+        res(0, "nearly every bit of every chip fails, in every format and for FBI-drawn\n"
                "         data too: not one line, the whole memory bus. Memory configuration\n"
                "         (%s), a second DRAM bank or chip driving the\n"
                "         bus at the wrong time, DRAM supply / clock, or the FBI's memory\n"
@@ -2426,8 +2411,8 @@ void t_wpath(void)
                "         the write path.\n");
         break;
     default:
-        if (R.gb_e && !R.gb_lanespec)
-            res(0, "FBI-drawn bands are wrong as a whole (not per lane): the FBI's iterators\n"
+        if (R.gb_e && !R.gb_chipspec)
+            res(0, "FBI-drawn bands are wrong as a whole (not per chip): the FBI's iterators\n"
                    "         or the register values it received\n");
         else
             res(0, "errors found, but the pattern fits no single path (see the table)\n");
@@ -2438,7 +2423,7 @@ void t_wpath(void)
 /* ===================================================================== */
 /* 4c Read path: is the data stored wrong, or read back wrong?
    Every other test reads back the same way: 32-bit LFB reads in 565, so
-   bit b of the odd pixel (lanes 1+3) ALWAYS returns on PCI AD(16+b) and bit
+   bit b of the odd pixel (FB-B, FB-D) ALWAYS returns on PCI AD(16+b) and bit
    b of the even pixel on AD b. Section 4b varies the way IN (pixel formats),
    this test varies the way OUT. One random frame is written ONCE, then
    - read 4 times the normal way (2x forward, 2x backward): a wrong bit that
@@ -2493,12 +2478,8 @@ static FxU32 rp_read(int x, int y, int k)
     FxU32 r, m;
     if (opt.sim == SIM_FBADDR) y &= ~(1 << opt.simA);
     r = lfb_rd32_raw(x, y);
-    if (opt.sim == SIM_DQLEAK || opt.sim == SIM_DQDET || opt.sim == SIM_FBLANE || opt.sim == SIM_FBSTUCK) {
-        m = rp_xf(k, r);
-        m = (FxU32)sim_dram(x, (FxU16)m) | ((FxU32)sim_dram(x + 1, (FxU16)(m >> 16)) << 16);
-        if (opt.sim == SIM_FBSTUCK) m |= 1UL << (16 + opt.simA);
-        r = rp_xf(k, m);
-    }
+    m = rp_xf(k, r);
+    r = rp_xf(k, sim_dram(0, x, y, m));
     return sim_rd(r);
 }
 
@@ -2519,47 +2500,81 @@ static int rp_calibrate(void)
 
 int rp_readpath(void) { return R.rpath.ran && R.rp_class == RPC_READPATH; }
 
-/* ---- value map: every 16-bit value once in a failing lane ----
-   Pass A: value v in the lane, the other 3 lanes 0000; read twice.
-   Pass B: the same, other lanes random.  Pass C: pass A written again.
+/* ---- value map: every 16-bit value once in a failing chip ----
+   Pass A: value v in the chip, the other pixel of the word 0000; read twice.
+   Pass B: the same, the other pixel random.  Pass C: pass A written again.
+   Pass D: like A, but every value in another place (2.17).
    Same failing values in A and its re-read -> nothing random on the read;
    A and C equal -> nothing random on the write; A and B equal -> the other
-   lanes do not matter. Then: which bits of the value decide it?          */
-#define RV_W 200                                  /* 64-bit words per row  */
-static unsigned char rv_a[8192], rv_a2[8192], rv_b[8192], rv_c[8192];
+   chip does not matter; A and D fail for the same VALUES -> the data decides,
+   at the same PLACES -> the cells / the address decide. Then: which bits of
+   the value decide it?
+   Only pixels of the failing chip are used, and the values are shuffled over
+   them. Up to 2.16 the value was tied to the pixel's position (v -> x, y) and
+   half of the values landed in another chip: the position of the good chip
+   looked like bits 4, 9 and 12 "deciding" the failure. */
+static unsigned char rv_a[8192], rv_a2[8192], rv_b[8192], rv_c[8192], rv_d[8192];
 #define RVSET(m, v) ((m)[(v) >> 3] |= (unsigned char)(1 << ((v) & 7)))
 #define RVGET(m, v) (((m)[(v) >> 3] >> ((v) & 7)) & 1)
 
-static FxU16 rv_ctx(unsigned long v, int l, int ctx)
+/* the value in place s (0 .. 65535); order 0 or 1. Every step can be undone,
+   so each value comes exactly once. */
+static unsigned rv_val(unsigned s, int order)
 {
-    return ctx ? hash16(0x7700000UL ^ (v << 2) ^ (FxU32)l) : 0;
+    unsigned v = (s * 0x9E35u + (order ? 0x4D2Bu : 0x1B56u)) & 0xFFFFu;
+    v ^= v >> 7;
+    v = (v * (order ? 0x6255u : 0x2C1Bu)) & 0xFFFFu;
+    return v ^ (v >> 9);
 }
 
-static void rv_write(int lane, int ctx)
+/* place s: the word (x even) of one of the 128 tiles x 512 words that hold
+   this chip, 6 tiles per tile row, 352 pixel rows */
+static void rv_place(int chip, unsigned s, int *x, int *y)
 {
-    unsigned long v;
-    int l;
-    for (v = 0; v < 65536UL; v++) {
-        int x = (int)(v % RV_W) * 4, y = (int)(v / RV_W);
-        FxU16 p[4];
-        for (l = 0; l < 4; l++) p[l] = l == lane ? (FxU16)v : rv_ctx(v, l, ctx);
-        fb_write_pair(x, y, p[0], p[1]);
-        fb_write_pair(x + 2, y, p[2], p[3]);
+    int tile = (int)(s >> 9), row = tile / 6 * 16, col = tile % 6 * 128;
+    if (((px_chip(0, col, row) ^ chip) & 2) != 0) col += 64;
+    *x = col + (int)(s & 31) * 2;
+    *y = row + (int)((s >> 5) & 15);
+}
+
+static void rv_write(int chip, int ctx, int order)
+{
+    unsigned s;
+    int x, y;
+    for (s = 0; s < 65536u; s++) {
+        FxU16 v = (FxU16)rv_val(s, order), o = ctx ? hash16(0x7700000UL ^ s) : 0;
+        rv_place(chip, s, &x, &y);
+        if (chip & 1) fb_write_pair(x, y, o, v); else fb_write_pair(x, y, v, o);
     }
     sst1InitIdleFBI(sstbase);
 }
 
 /* read back: mark the values whose bit b came back wrong */
-static void rv_read(int lane, int b, unsigned char *m)
+static void rv_read(int chip, int b, int order, unsigned char *m)
 {
-    unsigned long v;
+    unsigned s;
+    int x, y;
     memset(m, 0, 8192);
-    for (v = 0; v < 65536UL; v++) {
-        int x = (int)(v % RV_W) * 4 + (lane & 2), y = (int)(v / RV_W);
-        FxU32 d = rp_read(x, y, 0);
-        FxU16 g = (FxU16)((lane & 1) ? d >> 16 : d);
-        if (((g ^ (FxU16)v) >> b) & 1) RVSET(m, v);
+    for (s = 0; s < 65536u; s++) {
+        unsigned v = rv_val(s, order);
+        FxU32 d;
+        rv_place(chip, s, &x, &y);
+        d = rp_read(x, y, 0);
+        if (((((chip & 1) ? d >> 16 : d) ^ v) >> b) & 1) RVSET(m, v);
     }
+}
+
+/* A and D: do the same places fail, whatever value they hold? */
+static double rv_same_place(void)
+{
+    unsigned long both = 0, either = 0;
+    unsigned s;
+    for (s = 0; s < 65536u; s++) {
+        unsigned a = rv_val(s, 0), d = rv_val(s, 1);
+        int p = RVGET(rv_a, a), q = RVGET(rv_d, d);
+        both += p & q; either += p | q;
+    }
+    return either ? (double)both / (double)either : 1.0;
 }
 
 static double rv_same(unsigned char *a, unsigned char *b)
@@ -2578,22 +2593,25 @@ static void rv_map(void)
 {
     int v, i, j;
     static const char *kind[] = { "", "DETERMINISTIC: the same values fail every time",
-        "depends on the OTHER lanes of the memory word",
+        "depends on what the OTHER pixels around it hold, not only on the value",
         "decided when WRITTEN (at random): stored wrong, reads agree",
         "decided at every READ (at random): re-reads of a value differ",
-        "partly fixed, partly random" };
+        "partly fixed, partly random",
+        "decided by the PLACE, not by the value: cells or addresses of that DRAM" };
     R.rv_n = 0;
     if (!R.rp_nv) return;
-    sub("value map: all 65536 values in the failing lane - which ones fail?");
-    out("    (A = other lanes 0000, read twice; B = other lanes random; C = A again)\n");
+    sub("value map: all 65536 values in the failing chip - which ones fail?");
+    out("    (A = other chip of the word 0000, read twice; B = other chip random;\n"
+        "     C = A again; D = every value in another place)\n");
     for (v = 0; v < R.rp_nv && R.rv_n < 2; v++) {
-        int lane = R.rp_vb[v] >> 4, b = R.rp_vb[v] & 15, k = R.rv_n;
+        int chip = R.rp_vb[v] >> 4, b = R.rp_vb[v] & 15, k = R.rv_n;
         unsigned long val, n = 0, f0 = 0, f1 = 0, inf[16];
-        for (i = 0; i < k; i++) if ((R.rv_vb[i] >> 4) == lane) break;
-        if (i < k) continue;                          /* one map per lane */
-        rv_write(lane, 0); rv_read(lane, b, rv_a); rv_read(lane, b, rv_a2);
-        rv_write(lane, 1); rv_read(lane, b, rv_b);
-        rv_write(lane, 0); rv_read(lane, b, rv_c);
+        for (i = 0; i < k; i++) if ((R.rv_vb[i] >> 4) == chip) break;
+        if (i < k) continue;                          /* one map per chip */
+        rv_write(chip, 0, 0); rv_read(chip, b, 0, rv_a); rv_read(chip, b, 0, rv_a2);
+        rv_write(chip, 1, 0); rv_read(chip, b, 0, rv_b);
+        rv_write(chip, 0, 0); rv_read(chip, b, 0, rv_c);
+        rv_write(chip, 0, 1); rv_read(chip, b, 1, rv_d);
         if (key_abort()) return;
         memset(inf, 0, sizeof(inf));
         for (val = 0; val < 65536UL; val++) {
@@ -2607,6 +2625,8 @@ static void rv_map(void)
         R.rv_rd[k] = rv_same(rv_a, rv_a2);
         R.rv_wr[k] = rv_same(rv_a, rv_c);
         R.rv_ctx[k] = rv_same(rv_a, rv_b);
+        R.rv_mv[k] = rv_same(rv_a, rv_d);
+        R.rv_pos[k] = rv_same_place();
         for (i = 0; i < 3; i++) {                      /* top 3 influences */
             int best = -1;
             for (j = 0; j < 16; j++) {
@@ -2643,14 +2663,17 @@ static void rv_map(void)
         else if (R.rv_rd[k] < 0.6) R.rv_kind[k] = RV_READ;
         else if (R.rv_rd[k] >= 0.9 && R.rv_wr[k] < 0.6) R.rv_kind[k] = RV_WRITE;
         else if (R.rv_rd[k] >= 0.9 && R.rv_wr[k] >= 0.9)
-            R.rv_kind[k] = R.rv_ctx[k] >= 0.9 ? RV_DET : RV_CTX;
+            R.rv_kind[k] = R.rv_pos[k] >= 0.6 && R.rv_pos[k] > R.rv_mv[k] ? RV_PLACE :
+                           R.rv_ctx[k] >= 0.9 && R.rv_mv[k] >= 0.9 ? RV_DET : RV_CTX;
         else R.rv_kind[k] = RV_MIXED;
         R.rv_n++;
-        out("    lane %d bit %d: %lu of 65536 values fail (%.1f%% of the 0s read 1, %.1f%% of\n"
-            "      the 1s read 0). Same values fail: re-read %.0f%%, rewritten %.0f%%,\n"
-            "      other lanes random %.0f%%\n",
-            lane, b, n, rate(f0, 32768UL) * 100, rate(f1, 32768UL) * 100,
-            R.rv_rd[k] * 100, R.rv_wr[k] * 100, R.rv_ctx[k] * 100);
+        out("    %s bit %d: %lu of 65536 values fail\n"
+            "      (%.1f%% of the 0s read 1, %.1f%% of the 1s read 0).\n"
+            "      The same values fail: re-read %.0f%%, rewritten %.0f%%, other chip\n"
+            "      random %.0f%%, moved to another place %.0f%%.\n"
+            "      Same places fail with other values: %.0f%%\n",
+            fb_name(chip), b, n, rate(f0, 32768UL) * 100, rate(f1, 32768UL) * 100,
+            R.rv_rd[k] * 100, R.rv_wr[k] * 100, R.rv_ctx[k] * 100, R.rv_mv[k] * 100, R.rv_pos[k] * 100);
         if (rate(f1, 32768UL) >= 0.97 && rate(f0, 32768UL) <= 0.03)
             outa(A_WARN, "      -> STUCK LOW: every 1 reads 0, whatever the other bits hold\n");
         else if (rate(f0, 32768UL) >= 0.97 && rate(f1, 32768UL) <= 0.03)
@@ -2708,7 +2731,7 @@ void t_rpath(void)
     R.rp_npix = (unsigned long)RP_ROWS * FB_W / 4;
     R.rp_ndw = (unsigned long)RP_ROWS * FB_W / 2;
     out("  Every other test reads back the same way (32-bit LFB reads, 565): bit b\n"
-        "  of lanes 1+3 always returns on PCI AD(16+b). One random frame is written\n"
+        "  of an odd pixel always returns on PCI AD(16+b). One random frame is written\n"
         "  ONCE, read 4 times, then read with the FBI's word swap / byte swizzle\n"
         "  (lfbMode bits 15/16), which bring each memory bit back on another AD line.\n");
     sst1InitIdle(sstbase);
@@ -2742,14 +2765,14 @@ void t_rpath(void)
                     for (b = 0; b < 32; b++)
                         if ((xr >> b) & 1) {
                             R.rp_ade0[b]++;
-                            R.rp_e0[(x & 2) + (b >> 4)][b & 15]++;
+                            R.rp_e0[px_chip(0, x, y) + (b >> 4)][b & 15]++;
                         }
             }
         if (key_abort()) { warnl("aborted by ESC\n"); aborted = 1; break; }
     }
     for (y = 0; y < RP_ROWS; y++)
         for (x = 0; x < FB_W; x++) {
-            l = x & 3;
+            l = px_chip(0, x, y);
             for (b = 0; b < 16; b++) {
                 if ((rp_or[y][x] >> b) & 1) R.rp_any[l][b]++;
                 if ((rp_and[y][x] >> b) & 1) R.rp_stable[l][b]++;
@@ -2769,7 +2792,7 @@ void t_rpath(void)
                 for (b = 0; b < 32; b++) {
                     int a = rp_pos(k, b);
                     if ((xr >> a) & 1) {
-                        R.rp_me[m][(x & 2) + (b >> 4)][b & 15]++;
+                        R.rp_me[m][px_chip(0, x, y) + (b >> 4)][b & 15]++;
                         R.rp_ade[m][a]++;
                     }
                 }
@@ -2790,9 +2813,9 @@ void t_rpath(void)
             flipc += R.rp_any[l][b] - R.rp_stable[l][b];
             if (++nshown > 6) continue;              /* address faults: many bits */
             if (R.rp_nv < 4) R.rp_vb[R.rp_nv++] = l * 16 + b;
-            out("    lane %d bit %2d (AD%-2d): %5.1f%% wrong per read; of the %lu cells ever wrong,\n"
+            out("    FB-%c bit %2d (AD%-2d): %5.1f%% wrong per read; of the %lu cells ever wrong,\n"
                 "         %lu (%.0f%%) wrong in every read, %lu (%.0f%%) change from read to read\n",
-                l, b, (l & 1) * 16 + b, rate(e0, R.rp_npix) * 100, R.rp_any[l][b],
+                'A' + l, b, (l & 1) * 16 + b, rate(e0, R.rp_npix) * 100, R.rp_any[l][b],
                 R.rp_stable[l][b], rate(R.rp_stable[l][b], R.rp_any[l][b]) * 100,
                 R.rp_any[l][b] - R.rp_stable[l][b],
                 rate(R.rp_any[l][b] - R.rp_stable[l][b], R.rp_any[l][b]) * 100);
@@ -2839,8 +2862,8 @@ void t_rpath(void)
     for (v = 0; v < R.rp_nv; v++) {
         int lv = R.rp_vb[v] >> 4, bv = R.rp_vb[v] & 15, i = (lv & 1) * 16 + bv;
         double rm0 = rate(R.rp_e0[lv][bv], R.rp_npix), ra0 = rate(R.rp_ade0[i], R.rp_ndw);
-        out("    lane %d bit %d: normal read on AD%d  wrong %.1f%%  (AD%d: %.1f%% of reads)\n",
-            lv, bv, i, rm0 * 100, i, ra0 * 100);
+        out("    FB-%c bit %d: normal read on AD%d  wrong %.1f%%  (AD%d: %.1f%% of reads)\n",
+            'A' + lv, bv, i, rm0 * 100, i, ra0 * 100);
         for (m = 0; m < 3; m++) {
             int kk = R.rp_map[m], a, q, ql, amb = 0;
             double rm, ra;
@@ -2859,14 +2882,14 @@ void t_rpath(void)
             else if (ra >= 0.4 * ra0 && rm < 0.25 * rm0) { verd = "FOLLOWS the AD line"; R.rp_follow++; }
             else if (rm >= 0.4 * rm0 && ra >= 0.4 * ra0) { verd = "both (two faults?)"; R.rp_both++; }
             else verd = "unclear";
-            out("      %-14s bit now on AD%-2d %5.1f%% wrong, AD%-2d now lane %d bit %-2d %5.1f%%\n"
+            out("      %-14s bit now on AD%-2d %5.1f%% wrong, AD%-2d now FB-%c bit %-2d %5.1f%%\n"
                 "                      -> %s\n",
-                rp_mname[m], a, rm * 100, i, (lv & 2) + (q >> 4), q & 15, ra * 100, verd);
+                rp_mname[m], a, rm * 100, i, 'A' + (lv & 2) + (q >> 4), q & 15, ra * 100, verd);
         }
     }
 
     if (nshown <= 6) rv_map();
-    else { R.rv_n = 0; out("    (value map skipped: %d failing bits - an address fault or a whole lane)\n", nshown); }
+    else { R.rv_n = 0; out("    (value map skipped: %d failing bits - an address fault or a whole chip)\n", nshown); }
     rp_restore(i0);
 
     /* ---- verdict ---- */
@@ -3354,6 +3377,18 @@ static int tsh_report(void)
             R.tsh_err[i] = e; R.tsh_fol[i] = bc;
         }
     if (!R.tsh_n) return 0;
+    /* the same two bits in BOTH banks of one half of the CPU word (every texel
+       with s even, or every one with s odd): one PCI line or the FBI's input.
+       Two DRAMs do not get the same short. */
+    for (i = 0; i < R.tsh_n; i++)
+        for (b = 0; b < R.tsh_n; b++)
+            if (R.tsh_bank[b] == (R.tsh_bank[i] ^ 2) && R.tsh_bit[b] == R.tsh_bit[i] &&
+                R.tsh_pbank[b] == (R.tsh_pbank[i] ^ 2) && R.tsh_pbit[b] == R.tsh_pbit[i]) {
+                out("    (the same pair of bits in two banks: not a short at the texture DRAMs,\n"
+                    "     but the CPU data on its way in)\n");
+                R.tsh_n = 0;
+                return 0;
+            }
     sub("shorted texture data lines (per DRAM bank, partner within the 2x2 footprint)");
     for (i = 0; i < R.tsh_n; i++) {
         out("    %s: I/O%d takes the value of\n"
@@ -3436,12 +3471,12 @@ static int tex_calibrate(void)
     return 0;
 }
 
-/* Texture drawn at screen x = 0 and again at x = 1. Texel lane = s mod 4,
-   screen lane = x mod 4. If the wrong bits stay with the TEXEL lanes when
+/* Texture drawn at screen x = 0 and again at x = 1: every texel then goes
+   through another frame buffer DRAM. If the wrong bits stay with the TEXELS when
    the picture moves, they were stored wrong (texture write path: CPU data,
-   FT bus, texture DRAM). If they stay with the SCREEN lanes, the texture is
+   FT bus, texture DRAM). If they stay with the frame buffer DRAM, the texture is
    fine and the frame buffer it is drawn into (or read back from) is not. */
-static int lanemask4(FxU16 *m)
+static int chipmask4(FxU16 *m)
 {
     int l, s = 0;
     for (l = 0; l < 4; l++) if (m[l]) s |= 1 << l;
@@ -3469,16 +3504,16 @@ static void tex_shift_test(void)
                 if (!xr) continue;
                 R.ts_e[sh]++;
                 tm[sh][tex_bank(s, t)] |= xr;
-                sm[sh][(s + sh) & 3] |= xr;
+                sm[sh][px_chip(0, s + sh, t)] |= xr;
             }
     }
     {
-        int t0 = lanemask4(tm[0]), t1 = lanemask4(tm[1]), s0 = lanemask4(sm[0]), s1 = lanemask4(sm[1]);
+        int t0 = chipmask4(tm[0]), t1 = chipmask4(tm[1]), s0 = chipmask4(sm[0]), s1 = chipmask4(sm[1]);
         int l;
         for (l = 0; l < 4; l++) { R.ts_tex[l] = (FxU16)(tm[0][l] | tm[1][l]); R.ts_scr[l] = (FxU16)(sm[0][l] | sm[1][l]); }
         out("    errors at x=0: %lu, at x=1: %lu (of %lu texels each)\n", R.ts_e[0], R.ts_e[1], R.ts_n);
         if (!R.ts_e[0] && !R.ts_e[1]) { R.ts_side = TS_CLEAN; out("    clean in both positions\n"); return; }
-        out("    with errors:  texture banks %X -> %X   screen lanes (x mod 4) %X -> %X\n",
+        out("    with errors:  texture banks %X -> %X   frame buffer chips %X -> %X\n",
             t0, t1, s0, s1);
         if (t0 == t1 && s0 != s1) {
             R.ts_side = TS_TEXEL;
@@ -3486,11 +3521,11 @@ static void tex_shift_test(void)
                 "       (texture write path: CPU data, FT bus, texture DRAM, TMU)\n");
         } else if (s0 == s1 && t0 != t1) {
             R.ts_side = TS_SCREEN;
-            out("    -> the errors stay on the same SCREEN lanes: the texture is fine, the\n"
+            out("    -> the errors stay in the same FRAME BUFFER chip: the texture is fine, the\n"
                 "       frame buffer it is drawn into / read back from is not\n");
         } else {
             R.ts_side = TS_MIXED;
-            out("    -> no clear side (errors on every lane, or both move): see section 4\n");
+            out("    -> no clear side (errors in every chip, or both move): see section 4\n");
         }
     }
 }
@@ -3649,7 +3684,7 @@ void t_tex(void)
     for (i = 0; i < 256 * TEX_PAT_ROWS; i++) {
         int s = i & 255, t = i >> 8, bk = tex_bank(s, t);
         FxU16 e = gen_pat(0, s, t, pats), g = sim_tmu_pixel(px[i]);
-        l = s & 3;
+        l = px_chip(0, s, t);                       /* read back through this chip */
         R.tx_s0[l] |= (FxU16)(e & ~g);
         R.tx_s1[l] |= (FxU16)(~e & g);
         R.tb_s0[bk] |= (FxU16)(e & ~g);
@@ -3670,7 +3705,7 @@ void t_tex(void)
     nb = mb * 8;
     /* 2.6: every texel is read back through the frame buffer. When the frame
        buffer has bad bits, each block is drawn a second time at x=1, so every
-       texel lane also lands on a neighbouring screen lane; a texel bit counts
+       texel also passes through another frame buffer chip; a texel bit counts
        as wrong only where the frame buffer bit it passed through is good. */
     R.texgood.ran = 0; R.txg_err = 0;
     memset(R.txg_xor, 0, sizeof(R.txg_xor)); memset(R.txg_unver, 0, sizeof(R.txg_unver));
@@ -3682,7 +3717,9 @@ void t_tex(void)
     if (R.texgood.ran) {
         int all = 1;
         for (l = 0; l < 4; l++) {
-            R.txg_unver[l] = (FxU16)(fbbad[l] & fbbad[(l + 1) & 3]);
+            /* the pixel to the right: the other chip of the tile, or (last column
+               of a tile) the first chip of the next tile */
+            R.txg_unver[l] = (FxU16)(fbbad[l] & (fbbad[l ^ 1] | ((l & 1) ? fbbad[l ^ 3] : 0)));
             if (R.txg_unver[l] != 0xFFFF) all = 0;
         }
         if (all) { R.texgood.ran = 0; tg_none = 1; }   /* nothing left to read through */
@@ -3712,9 +3749,10 @@ void t_tex(void)
                 read_block(0, 0, 256, 256, bl);
                 for (k = 0; k < 256 * 256; k++) {
                     FxU32 a = base + ((FxU32)(k >> 8) << 9) + ((FxU32)(k & 255) << 1);
-                    FxU16 e = texhash(a), l0 = (FxU16)(k & 3);
-                    FxU16 d0 = (FxU16)((sim_tmu_pixel(bl[k]) ^ e) & ~fbbad[l0]);
-                    FxU16 d1 = (FxU16)((sim_tmu_pixel(b1[k]) ^ e) & ~fbbad[(l0 + 1) & 3]);
+                    FxU16 e = texhash(a);
+                    int s = k & 255, t = k >> 8;
+                    FxU16 d0 = (FxU16)((sim_tmu_pixel(bl[k]) ^ e) & ~fbbad[px_chip(0, s, t)]);
+                    FxU16 d1 = (FxU16)((sim_tmu_pixel(b1[k]) ^ e) & ~fbbad[px_chip(0, s + 1, t)]);
                     if (!(d0 | d1)) continue;
                     R.txg_err++;
                     R.txg_xor[tex_bank(k & 255, k >> 8)] |= (FxU16)(d0 | d1);
@@ -3734,7 +3772,7 @@ void t_tex(void)
                 FxU16 e = texhash(a), g = sim_tmu_pixel(bl[k]);
                 if (g == e) continue;
                 errs++;
-                R.tx_xor[k & 3] |= (FxU16)(g ^ e);
+                R.tx_xor[px_chip(0, k & 255, k >> 8)] |= (FxU16)(g ^ e);
                 R.tb_xor[tex_bank(k & 255, k >> 8)] |= (FxU16)(g ^ e);
                 tsh_add(base, k, e, g, bl);
                 if (errs < 100000) for (b = 1; b < 22; b++) {
@@ -3774,7 +3812,10 @@ void t_tex(void)
         else out("    -> scattered errors: weak DRAM, refresh, or power noise\n");
         /* the 32-bit bridge view only makes sense for the CPU write path:
            both texels of a write are in two different DRAM chips */
-        if (!tsh_report()) bridge_report("bit ", &R.tx_ka, &R.tx_jb);
+        if (R.texgood.ran && !R.txg_err)
+            out("    (no search for shorted texture lines: read through the good frame buffer\n"
+                "     bits the texels are right, see below)\n");
+        else if (!tsh_report()) bridge_report("bit ", &R.tx_ka, &R.tx_jb);
     }
     if (tg_none)
         warnl("every frame buffer bit fails somewhere, so no texel can be read back\n"
@@ -3782,12 +3823,12 @@ void t_tex(void)
     if (R.texgood.ran && pass < 9) {
         FxU16 un = 0;
         sub("the same texels, read back only through GOOD frame buffer bits (x=0 + x=1)");
-        out("    frame buffer bits skipped per screen lane:  %04x %04x %04x %04x\n",
+        out("    frame buffer bits skipped, FB-A..D:  %04x %04x %04x %04x\n",
             fbbad[0], fbbad[1], fbbad[2], fbbad[3]);
         for (l = 0; l < 4; l++) un |= R.txg_unver[l];
         if (un)
             out("    texel bits that land on a bad bit in BOTH positions (not verified):\n"
-                "                                                %04x %04x %04x %04x\n",
+                "                                         %04x %04x %04x %04x\n",
                 R.txg_unver[0], R.txg_unver[1], R.txg_unver[2], R.txg_unver[3]);
         R.texgood.pass = (R.txg_err == 0);
         if (R.texgood.pass)
@@ -4436,12 +4477,12 @@ static void fb_restore(FxU32 i0)
 void live_monitor(void)
 {
     FxU32 i0, seed = 1;
-    unsigned long sweeps = 0, err[2][2], bitc[2][2][16], last = 0;
-    FxU16 msk[2][2], lmask[4] = { 0, 0, 0, 0 };
+    unsigned long sweeps = 0, err[2][4], bitc[4][16], last = 0;
+    FxU16 msk[4];
     static Inter ia;
     int beep = 1, k, rows = con_rows();
     clock_t t0 = clock();
-    char b[128];        /* the per-bit line is 104 characters with four 10-digit counts */
+    char b[128];        /* the per-bit line is 82 characters with four 10-digit counts */
     memset(err, 0, sizeof(err)); memset(bitc, 0, sizeof(bitc)); memset(msk, 0, sizeof(msk));
     memset(&ia, 0, sizeof(ia));
     con_cls(A_NORM);
@@ -4461,39 +4502,36 @@ void live_monitor(void)
                                   hash16(sd ^ ((FxU32)y << 10) ^ (FxU32)(x + 1)));
             sst1InitIdleFBI(sstbase);
             for (y = 0; y < 600; y++)
-                for (x = 0; x < 800; x += 4) {
-                    FxU32 d0, d1;
-                    FxU16 w[4], gg[4];
-                    int p;
-                    fb_read64(x, y, &d0, &d1);
-                    gg[0] = (FxU16)d0; gg[1] = (FxU16)(d0 >> 16); gg[2] = (FxU16)d1; gg[3] = (FxU16)(d1 >> 16);
-                    for (p = 0; p < 4; p++) {
-                        FxU16 e = hash16(sd ^ ((FxU32)y << 10) ^ (FxU32)(x + p));
-                        FxU16 xo = (FxU16)(gg[p] ^ e);
-                        w[p] = e;
-                        if (xo) {
+                for (x = 0; x < 800; x += 2) {
+                    FxU32 g = fb_read32(x, y), w, xo;
+                    int p, c0 = px_chip(buf, x, y);
+                    w = (FxU32)hash16(sd ^ ((FxU32)y << 10) ^ (FxU32)x) |
+                        ((FxU32)hash16(sd ^ ((FxU32)y << 10) ^ (FxU32)(x + 1)) << 16);
+                    xo = w ^ g;
+                    if (xo)
+                        for (p = 0; p < 2; p++) {
+                            FxU16 xp = (FxU16)(p ? xo >> 16 : xo);
                             int bi;
-                            err[buf][p & 1]++; now++;
-                            msk[buf][p & 1] |= xo;
-                            lmask[p] |= xo;
-                            for (bi = 0; bi < 16; bi++) if (xo & (1u << bi)) bitc[buf][p & 1][bi]++;
+                            if (!xp) continue;
+                            err[buf][c0 + p]++; now++;
+                            msk[c0 + p] |= xp;
+                            for (bi = 0; bi < 16; bi++) if (xp & (1u << bi)) bitc[c0 + p][bi]++;
                         }
-                    }
-                    if (ia.nv) ia_word(&ia, w, gg);
+                    if (ia.nv) ia_word(&ia, c0, w, g);
                 }
         }
-        if (!ia.nv && (lmask[0] | lmask[1] | lmask[2] | lmask[3])) ia_init(&ia, lmask);
+        if (!ia.nv && (msk[0] | msk[1] | msk[2] | msk[3])) ia_init(&ia, msk);
         else if (ia.nv) {
             int v, line = 13 + 2;
             ia_report(&ia, 0);
             for (v = 0; v < R.ia_n && v < 2; v++) {
                 int l = R.ia_v[v] >> 4, bt = R.ia_v[v] & 15;
                 if (R.ia_p[v] >= 0)
-                    sprintf(b, "  lane %d bit %d wrong %4.1f%% if lane %d bit %d differs, %4.1f%% if equal  ",
-                            l, bt, R.ia_rd[v] * 100, R.ia_p[v] >> 4, R.ia_p[v] & 15, R.ia_rs[v] * 100);
+                    sprintf(b, "  FB-%c bit %d wrong %4.1f%% if FB-%c bit %d differs, %4.1f%% if equal  ",
+                            'A' + l, bt, R.ia_rd[v] * 100, 'A' + (R.ia_p[v] >> 4), R.ia_p[v] & 15, R.ia_rs[v] * 100);
                 else
-                    sprintf(b, "  lane %d bit %d wrong %4.1f%% (0 written) / %4.1f%% (1 written)          ",
-                            l, bt, R.ia_r0[v] * 100, R.ia_r1[v] * 100);
+                    sprintf(b, "  FB-%c bit %d wrong %4.1f%% (0 written) / %4.1f%% (1 written)          ",
+                            'A' + l, bt, R.ia_r0[v] * 100, R.ia_r1[v] * 100);
                 con_text(0, line + v, R.ia_p[v] >= 0 ? A_WARN : A_NORM, b);
             }
         }
@@ -4503,27 +4541,25 @@ void live_monitor(void)
                 (unsigned long)((clock() - t0) / CLOCKS_PER_SEC), now);
         con_text(0, 6, now ? A_FAIL : A_PASS, b);
         for (k = 0; k < 4; k++) {
-            int bb = k >> 1, pp = k & 1, bi, pos = 0;
+            int bi, pos = 0;
             char m[60];
             for (bi = 15; bi >= 0; bi--) {
-                m[pos++] = (char)((msk[bb][pp] >> bi) & 1 ? '1' : '.');
+                m[pos++] = (char)((msk[k] >> bi) & 1 ? '1' : '.');
                 if (bi == 11 || bi == 5) m[pos++] = ' ';
             }
             m[pos] = 0;
-            sprintf(b, "  %s buffer %s pixels: %9lu errors   bits %s   ", bb ? "back " : "front",
-                    pp ? "odd " : "even", err[bb][pp], m);
-            con_text(0, 8 + k, err[bb][pp] ? A_FAIL : A_NORM, b);
+            sprintf(b, "  %-10s front %8lu  back %8lu errors  bits %s   ", fb_name(k), err[0][k], err[1][k], m);
+            con_text(0, 8 + k, (err[0][k] | err[1][k]) ? A_FAIL : A_NORM, b);
         }
-        con_text(52, 13, A_DIM, "RRRRR GGGGGG BBBBB");
+        con_text(56, 12, A_DIM, "RRRRR GGGGGG BBBBB");
         {
             int bi, line = 18;
             con_fill(0, line, 80, A_NORM, ' ');
-            con_text(0, line, A_INFO, "  per-bit error count (front/back, odd/even):");
+            con_text(0, line, A_INFO, "  per-bit error count, per DRAM chip:");
             for (bi = 15; bi >= 0 && line < rows - 2; bi--) {
-                unsigned long s = bitc[0][0][bi] + bitc[0][1][bi] + bitc[1][0][bi] + bitc[1][1][bi];
-                if (!s) continue;
-                sprintf(b, "    bit %2d: front even %lu  front odd %lu  back even %lu  back odd %lu      ",
-                        bi, bitc[0][0][bi], bitc[0][1][bi], bitc[1][0][bi], bitc[1][1][bi]);
+                if (!(bitc[0][bi] | bitc[1][bi] | bitc[2][bi] | bitc[3][bi])) continue;
+                sprintf(b, "    bit %2d:  FB-A %lu  FB-B %lu  FB-C %lu  FB-D %lu      ",
+                        bi, bitc[0][bi], bitc[1][bi], bitc[2][bi], bitc[3][bi]);
                 con_text(0, ++line, A_NORM, b);
             }
         }
@@ -4535,7 +4571,7 @@ void live_monitor(void)
             if (k == 'b' || k == 'B') beep = !beep;
             if (k == 'r' || k == 'R') {
                 memset(err, 0, sizeof(err)); memset(bitc, 0, sizeof(bitc)); memset(msk, 0, sizeof(msk));
-                memset(lmask, 0, sizeof(lmask)); memset(&ia, 0, sizeof(ia));
+                memset(&ia, 0, sizeof(ia));
                 sweeps = 0; t0 = clock();
                 for (k = 15; k < rows - 1; k++) con_fill(0, k, 80, A_NORM, ' ');
             }
@@ -4545,30 +4581,33 @@ void live_monitor(void)
     spk(0);
     fb_restore(i0);
     if (logf) {
-        int bb, pp;
         fprintf(logf, "\n-- live monitor: %lu sweeps\n", sweeps);
-        for (bb = 0; bb < 2; bb++)
-            for (pp = 0; pp < 2; pp++)
-                fprintf(logf, "   %s %s: %lu errors, bits %04x\n", bb ? "back " : "front",
-                        pp ? "odd " : "even", err[bb][pp], msk[bb][pp]);
+        for (k = 0; k < 4; k++)
+            fprintf(logf, "   %s: front %lu, back %lu errors, bits %04x\n", fb_name(k),
+                    err[0][k], err[1][k], msk[k]);
         fflush(logf);
     }
 }
 
-/* Single-bit toggle: only one bit of one pixel parity in one buffer toggles */
-void bit_toggle(int buf, int odd, int bit)
+/* Single-bit toggle: only one data line of one frame buffer DRAM toggles */
+void bit_toggle(int chip, int bit)
 {
     FxU32 i0;
     unsigned long n = 0;
     char b[80];
     fb_prepare(&i0);
-    lfb_mode_rw(buf, buf);
+    lfb_mode_rw(0, 0);
+    /* the rest stays 0: also the tiles of the other two chips */
+    r_fill(0, 0, 800, 600, 0x000000, 0);
+    lfb_mode_rw(0, 0);
     while (!kbhit()) {
-        int x, y;
-        FxU16 v = (n & 1) ? (FxU16)(1u << bit) : 0;
-        FxU32 w = odd ? ((FxU32)v << 16) : v;
+        int x, y, tx;
+        FxU32 w = (n & 1) ? 1UL << ((chip & 1) * 16 + bit) : 0;
         for (y = 0; y < 600; y += 2)
-            for (x = 0; x < 800; x += 2) lfb_wr32(x, y, w);
+            for (tx = 0; tx < 768; tx += 64) {
+                if ((px_chip(0, tx, y) ^ chip) & 2) continue;
+                for (x = tx; x < tx + 64; x += 2) lfb_wr32(x, y, w);
+            }
         n++;
         if ((n & 7) == 0) {
             sprintf(b, "toggles: %lu   ", n);

@@ -71,8 +71,9 @@ static FxU16 fbm(int l) { return (FxU16)(R.fb_s0[l] | R.fb_s1[l] | R.fb_xor[l]);
 /* 2.10: texture per DRAM bank (s & 1, t & 1), not s mod 4 */
 static FxU16 txm(int l) { return (FxU16)(R.tb_s0[l] | R.tb_s1[l] | R.tb_xor[l]); }
 
-/* bits failing on exactly one lane / on the CPU-word lane pairs / on all */
-static void lane_kinds(FxU16 (*m)(int), int *one, int *pair, int *all, int *other)
+/* bits failing in exactly one chip / in the two chips of one half of the CPU
+   word (FB-A + FB-C = even pixels, FB-B + FB-D = odd pixels) / in all */
+static void chip_kinds(FxU16 (*m)(int), int *one, int *pair, int *all, int *other)
 {
     int b, l;
     *one = *pair = *all = *other = 0;
@@ -88,6 +89,24 @@ static void lane_kinds(FxU16 (*m)(int), int *one, int *pair, int *all, int *othe
 }
 
 static int fb_alias(void) { return fb_alias_fault(); }
+
+/* 2.17: (nearly) all frame buffer errors in ONE DRAM and in one buffer only.
+   Front and back buffer use the same four chips and the same data lines, at
+   other addresses: a part of that DRAM is bad, not its data line. */
+int fb_part_of_chip(int *chip, int *buf)
+{
+    unsigned long tot = 0, best = 0;
+    int b, c, k;
+    if (!R.fbaddr.ran || R.fb_err < 32 || fb_alias()) return 0;
+    for (b = 0; b < 2; b++)
+        for (c = 0; c < 4; c++) {
+            unsigned long s = 0;
+            for (k = 0; k < 16; k++) s += R.fb_map[b][c][k];
+            tot += s;
+            if (s > best) { best = s; *chip = c; *buf = b; }
+        }
+    return tot && best >= tot / 20 * 19;
+}
 
 static int tx_alias(void)
 {
@@ -112,14 +131,14 @@ static int same_pair_two_chips(void)
     return 0;
 }
 
-/* a partner bit on another chip that is NOT part of the same CPU write */
+/* a partner bit in the other chip of the word, and section 4b says that the
+   fault is on the memory side (the two are also in one CPU write) */
 static int partner_other_chip(void)
 {
     int i;
-    for (i = 0; i < R.ia_n; i++) {
-        int l = R.ia_v[i] >> 4, pl = R.ia_p[i] >> 4;
-        if (R.ia_p[i] >= 0 && pl != l && (pl >> 1) != (l >> 1)) return 1;
-    }
+    if (R.wpath.ran && R.wp_class != WPC_MEMSIDE_DRAM) return 0;
+    for (i = 0; i < R.ia_n; i++)
+        if (R.ia_p[i] >= 0 && (R.ia_p[i] >> 4) != (R.ia_v[i] >> 4)) return 1;
     return 0;
 }
 
@@ -136,7 +155,7 @@ static int tex_same_cpu_bits(void)
 {
     int l, any = 0;
     for (l = 0; l < 4; l++) {
-        /* s mod 4 = the screen lane the texel is read back through */
+        /* per frame buffer chip the texel is read back through */
         FxU16 t = (FxU16)(R.tx_s0[l] | R.tx_s1[l] | R.tx_xor[l]), f = fbm(l);
         if (t & ~f) return 0;
         any |= t;
@@ -147,10 +166,15 @@ static int tex_same_cpu_bits(void)
 /* 4c value map: two failing bits on DIFFERENT chips with the same bit
    number and the same bit deciding whether they fail. Two separate nets
    (different DRAMs, FBI pins far apart) cannot fail with the same data
-   signature by accident: the one part they share does it - the FBI. */
+   signature by accident: the parts they share are the FBI and its supply.
+   Up to 2.16 "two chips" meant two values of x mod 4, and x and x+2 are the
+   same chip: one bad line looked like two and "proved" a bad FBI. */
 int rv_same_signature(int *k1, int *k2)
 {
     int i, j;
+    /* a fault on the way in (a PCI line, the FBI's input) always hits two
+       chips: every even or every odd pixel. That is no signature. */
+    if (R.wpath.ran && R.wp_class != WPC_MEMSIDE_DRAM) return 0;
     for (i = 0; i < R.rv_n; i++)
         for (j = i + 1; j < R.rv_n; j++) {
             if (R.rv_kind[i] == RV_NONE || R.rv_kind[j] == RV_NONE) continue;
@@ -169,12 +193,12 @@ int rv_same_signature(int *k1, int *k2)
    failing line, at the FBI and at the DRAM: no bridge to a neighbour */
 int rv_deciders_far(int k)
 {
-    int lane = R.rv_vb[k] >> 4, bit = R.rv_vb[k] & 15, i;
-    int fp = fb_fbi_pin(lane, bit), dp = fb_dq_pin(lane, bit);
+    int chip = R.rv_vb[k] >> 4, bit = R.rv_vb[k] & 15, i;
+    int fp = fb_fbi_pin(chip, bit), dp = fb_dq_pin(chip, bit);
     for (i = 0; i < 3; i++) {
         int b = R.rv_ib[k][i];
         if (b < 0 || b > 15 || R.rv_inf[k][i] < 0.1) continue;
-        if (abs(fb_fbi_pin(lane, b) - fp) <= 1 || abs(fb_dq_pin(lane, b) - dp) <= 1) return 0;
+        if (abs(fb_fbi_pin(chip, b) - fp) <= 1 || abs(fb_dq_pin(chip, b) - dp) <= 1) return 0;
     }
     return 1;
 }
@@ -321,7 +345,7 @@ static void collect(void)
         ev(P_FBDRAM, 1.5, "3dfx sizing changes between tries");
     }
     if (fb_ran && !fb_ok) {
-        lane_kinds(fbm, &one, &pair, &all, &other);
+        chip_kinds(fbm, &one, &pair, &all, &other);
         if (fb_alias()) {
             ev(P_FBBUS, 6, "frame buffer cells alias: address line / RAS / CAS");
             ev(P_FBDRAM, 2, "frame buffer cells alias");
@@ -329,30 +353,33 @@ static void collect(void)
         }
         if (fb_alias()) {
             /* every bit looks wrong when cells hold other cells' data: the
-               lane pattern below says nothing more */
+               chip pattern below says nothing more */
             one = pair = all = other = 0;
         }
-        if (one && !pair && !all && !cpu_path) {
-            ev(P_FBDRAM, 5, "errors confined to single DRAM lanes");
-            ev(P_FBBUS, 5, "errors confined to single DRAM lanes");
-            ev(P_FBI, 0.7, "errors confined to single DRAM lanes");
+        if (fb_part_of_chip(&i, &other)) {
+            ev(P_FBDRAM, 8, "only a part of one DRAM fails, its other half is fine");
+            ev(P_FBBUS, 0.5, "the same data line works in the other buffer");
+            ev(P_FBI, 0.3, "the same data line works in the other buffer");
+        } else if (one && !pair && !all && !cpu_path) {
+            ev(P_FBDRAM, 5, "errors confined to single DRAM chips");
+            ev(P_FBBUS, 5, "errors confined to single DRAM chips");
         }
         if (all >= 12) {
-            /* (nearly) every bit on every lane: the whole bus, see WPC_WHOLEBUS */
-            ev(P_CLK, 3, "nearly every bit fails on every lane: whole memory bus");
-            ev(P_FBBUS, 2, "nearly every bit fails on every lane: whole memory bus");
-            ev(P_FBI, 1.5, "nearly every bit fails on every lane (memory controller?)");
+            /* (nearly) every bit in every chip: the whole bus, see WPC_WHOLEBUS */
+            ev(P_CLK, 3, "nearly every bit fails in every chip: whole memory bus");
+            ev(P_FBBUS, 2, "nearly every bit fails in every chip: whole memory bus");
+            ev(P_FBI, 1.5, "nearly every bit fails in every chip (memory controller?)");
             if (R.fb_mb_3dfx == 4)
                 ev(P_FBDRAM, 3, "4 MB board: a second DRAM bank may drive the bus");
             else
                 ev(P_FBDRAM, 1.5, "nearly every bit fails (a DRAM driving the bus?)");
         } else if (all) {
-            ev(P_FBI, 5, "the same bit fails on every lane: common path");
-            ev(P_FBBUS, 1.5, "the same bit fails on every lane");
+            ev(P_FBI, 5, "the same bit fails in every chip: common path");
+            ev(P_FBBUS, 1.5, "the same bit fails in every chip");
         }
         if (pair && !one && !(R.wpath.ran && R.wp_class == WPC_MEMSIDE_DRAM)) {
-            ev(P_FBI, 2.5, "same bit on lanes 1+3 or 0+2 = one bit of the CPU word");
-            ev(P_PCIB, 2.5, "same bit on lanes 1+3 or 0+2 = one bit of the CPU word");
+            ev(P_FBI, 2.5, "same bit in FB-A+C or FB-B+D = one bit of the CPU word");
+            ev(P_PCIB, 2.5, "same bit in FB-A+C or FB-B+D = one bit of the CPU word");
             ev(P_FBDRAM, 0.4, "two chips fail identically: not one DRAM");
             ev(P_FBBUS, 0.5, "two chips fail identically: not one DQ line");
         }
@@ -396,13 +423,15 @@ static void collect(void)
             ev(P_PCIB, 1.5, "a failing bit depends on the previous write's data");
             ev(P_FBI, 1.5, "a failing bit depends on the previous write's data");
         } else if (g >= 96) ev(P_FBBUS, 2, "a failing bit depends on the address");
-        else if (((g >> 4) >> 1) == ((R.ia_v[i] >> 4) >> 1)) ev(P_FBI, 1.5, "a third line of the same CPU write takes part");
+        else if (g < 32) ev(P_FBI, 1.5, "a third line of the same CPU write takes part");
+        else ev(P_FBBUS, 1.5, "a failing bit depends on the word before or after it");
         break;
     }
 
-    /* same failing bit, same deciding bits, on two separate chips (4c) */
+    /* same failing bit, same deciding bits, on two separate chips (4c). A hint,
+       not a proof: no repaired card has confirmed it yet (2.17: factor 6 -> 3) */
     if (!rd_path && rv_same_signature(&i, 0)) {
-        ev(P_FBI, 6, "same bit fails alike on 2 chips (same deciding bit): FBI");
+        ev(P_FBI, 3, "same bit fails alike on 2 chips (same deciding bit)");
         ev(P_FBBUS, 0.5, "two separate nets fail with the same data signature");
         ev(P_FBDRAM, 0.5, "two separate chips fail with the same data signature");
         if (rv_deciders_far(i)) ev(P_FBBUS, 0.7, "deciding bits are not neighbour pins: no bridge");
@@ -445,7 +474,9 @@ static void collect(void)
             ev(P_PCIB, 0.2, "error does not follow the AD line");
             ev(P_HOST, 0.3, "error does not follow the AD line");
             if (pair || all) ev(P_FBI, 1.5, "same memory bit on several chips: FBI memory pins?");
-            else ev(P_FBI, 0.6, "one chip's memory bit only");
+            /* one chip only does not clear the FBI: it has a pin of its own for
+               every line. The Monster 3D's bad FBI looked exactly like that. */
+            else ev(P_FBI, 1.2, "one line of one chip: the FBI's own pin for it can be bad too");
             break;
         case WPC_WHOLEBUS:
             ev(P_PCIB, 0.4, "every memory bit fails, also for FBI-drawn data");
@@ -465,11 +496,11 @@ static void collect(void)
             ev(P_FBI, 0.6, "every write path delivers data unchanged (4b)");
             ev(P_PCIB, 0.5, "every write path delivers data unchanged (4b)");
         }
-        if (R.gb_e && !R.gb_lanespec && R.gb_bands_bad >= 4 && R.wp_class != WPC_WHOLEBUS)
+        if (R.gb_e && !R.gb_chipspec && R.gb_bands_bad >= 4 && R.wp_class != WPC_WHOLEBUS)
             ev(P_FBI, 3, "FBI-drawn bands wrong as a whole (iterators / registers)");
         if (R.gb_n && !R.gb_e && !R.wpath.pass && R.wp_class != WPC_MEMSIDE_DRAM) {
-            ev(P_FBDRAM, 0.5, "FBI-drawn bands (lanes differ) read back exactly");
-            ev(P_FBBUS, 0.6, "FBI-drawn bands (lanes differ) read back exactly");
+            ev(P_FBDRAM, 0.5, "FBI-drawn bands (chips differ) read back exactly");
+            ev(P_FBBUS, 0.6, "FBI-drawn bands (chips differ) read back exactly");
         }
     }
 
@@ -573,15 +604,15 @@ static void collect(void)
             ev(P_TXBUS, 3, "texels wrong even on good frame buffer bits");
             ev(P_TMU, 1.5, "texels wrong even on good frame buffer bits");
         } else if (R.ts_ran && R.ts_side == TS_SCREEN) {
-            ev(P_TXDRAM, 0.2, "texture errors stay on screen lanes: frame buffer side");
-            ev(P_TXBUS, 0.2, "texture errors stay on screen lanes: frame buffer side");
-            ev(P_TMU, 0.4, "texture errors stay on screen lanes: frame buffer side");
+            ev(P_TXDRAM, 0.2, "texture errors stay in one frame buffer chip");
+            ev(P_TXBUS, 0.2, "texture errors stay in one frame buffer chip");
+            ev(P_TMU, 0.4, "texture errors stay in one frame buffer chip");
         } else if (tex_same_cpu_bits() && (cpu_path || inside_fbi || R.wp_class == WPC_PCI)) {
             ev(P_TXDRAM, 0.3, "texture loses the same CPU-word bit as the frame buffer");
             ev(P_TXBUS, 0.3, "texture loses the same CPU-word bit as the frame buffer");
             ev(P_TMU, 0.5, "texture loses the same CPU-word bit as the frame buffer");
         } else {
-            lane_kinds(txm, &one, &pair, &all, &other);
+            chip_kinds(txm, &one, &pair, &all, &other);
             if (tx_alias()) {
                 ev(P_TXBUS, 5, "texture cells alias: address line");
                 ev(P_TMU, 2, "texture cells alias");
@@ -609,8 +640,8 @@ static void collect(void)
                 ev(P_FBI, 2, "texel bit wrong for every s-even / s-odd texel (32-bit write)");
                 ev(P_PCIB, 1.5, "texel bit wrong for every s-even / s-odd texel (32-bit write)");
             } else {
-                ev(P_TXDRAM, 2, "texture data errors on several lanes");
-                ev(P_TXBUS, 2, "texture data errors on several lanes");
+                ev(P_TXDRAM, 2, "texture data errors in several banks");
+                ev(P_TXBUS, 2, "texture data errors in several banks");
             }
         }
     }

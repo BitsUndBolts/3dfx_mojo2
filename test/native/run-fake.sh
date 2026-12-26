@@ -33,7 +33,7 @@ one auto_nolog ok "/AUTO" "" "" "" MOJO2.LOG
 one menu_nolog ok "" ' A L R V\e S\e Q' "" "" MOJO2.LOG
 for s in 4 4b 4c 4d 5 6 7 9 10; do one sim_hang_$s ok "/AUTO /SIM:hang:$s" ""; done
 one menu_hang ok "/SIM:hang:5" ' A 2 V\e S\e R A Q'
-for s in dqdet:10:7:3 bridge:3:4 tmudead fblane:1:7 rdpath:23:19 texshort:0:12:13; do
+for s in dqdet:10:7:3 bridge:3:4 tmudead fbchip:1:7 rdpath:23:19 texshort:0:12:13; do
   one sim_$(echo $s | tr ':' '_') ok "/AUTO /SIM:$s" ""
 done
 for p in ok alias busy tmuhang tmubusy fifofull random nopci novoodoo nearid nobar nodac zeros voodoo2 voodoo3; do one menu_$p $p "" "$KEYS"; done

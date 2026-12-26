@@ -4,6 +4,13 @@ Logs from the card MOJO2 was developed on, in the order they were taken
 (21/22 Oct 2026). They show how the tool and the diagnosis evolved, and
 are useful for testing changes to the verdict rules.
 
+**Read this first:** these logs count errors per "lane" (pixel column mod 4). MOJO2 took
+a lane for a memory chip until 2.16, which was wrong: lanes 1 and 3 are the same chips.
+Worked out again from the value map in log 22, all errors sit in one chip, FB-B: the card
+had **one** bad data line, FB_DATA_23 (DRAM FB-B pin 10, FBI pin 53). The "deciding bits"
+4, 9 and 12 in that map are the pattern of the memory tiles, not a property of the fault.
+The notes below keep the words of the time.
+
 | File | Version | PCI slot | Note |
 |---|---|---|---|
 | 01_v1.0.LOG | 1.0 | dev 11 | first run |
@@ -26,8 +33,9 @@ are useful for testing changes to the verdict rules.
 | 25_v2.16_with_voodoo2.LOG | 2.16 | dev 11 | the known-good Monster 3D (not the repaired card) with a Voodoo2 in the next slot (dev 12): every test passes in 13 s, the Voodoo2 is only a line in the device list |
 
 2.2 corrected the picture: the FBI's own writes fail too (exact checks
-in 4b), so the fault is between FBI and DRAM on FB_DATA_23 / FB_DATA_55
-(DRAM FB-B and FB-D pin 10, FBI pins 53 / 90), not on the PCI side.
+in 4b), so the fault is between FBI and DRAM on FB_DATA_23 (DRAM FB-B
+pin 10, FBI pin 53), not on the PCI side. At the time FB_DATA_55 (FB-D)
+was blamed as well, see above.
 
 Stable through all runs: frame buffer bit 7 of lanes 1 and 3 wrong
 (~238,000 errors per full test), 1s read as 0 ~45 %, 0s rarely; PCI,

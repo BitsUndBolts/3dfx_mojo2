@@ -25,7 +25,10 @@ if errorlevel 1 echo 1 >> EXIT1.TXT
 exit
 CONF
 S=$(date +%s)
-timeout "$TMO" xvfb-run -a dosbox-x -conf "$W/db.conf" -nomenu -nogui -fastlaunch -exit >"$W/dosbox.out" 2>&1
+# a DOSBox-X that is told to stop asks a question on its hidden screen and writes
+# messages without end: kill it for good after 5 s, no file larger than 64 MB
+ulimit -f 65536
+timeout -k 5 "$TMO" xvfb-run -a dosbox-x -conf "$W/db.conf" -nomenu -nogui -fastlaunch -exit >"$W/dosbox.out" 2>&1
 RC=$?
 for f in MOJO2.LOG M2INIT.LOG MOJO2.CFG M2R.BIN; do
   [ -f "$W/c/$f" ] && cp "$W/c/$f" "$OUT/$NAME.$f"

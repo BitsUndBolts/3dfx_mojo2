@@ -1,4 +1,4 @@
-MOJO2 2.16 - find the fault on a 3dfx Voodoo1
+MOJO2 2.17 - find the fault on a 3dfx Voodoo1
 =============================================
 
 MOJO2 tests every part of a 3dfx Voodoo Graphics card (Voodoo1) and tells

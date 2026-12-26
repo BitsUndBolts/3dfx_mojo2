@@ -26,6 +26,7 @@ There is no schedule. MOJO2 is a hobby project and grows with the cards that end
 
 | Version | Date | What changed |
 |---|---|---|
+| 2.17 | Dec 2026 | Fixed: errors in the frame buffer were often blamed on the wrong memory chip, or on two chips instead of one. MOJO2 now knows which chip holds which pixel, and calls them FB-A to FB-D. New: find a frame buffer chip with a multimeter. The value map tells whether the data or the place in memory decides. Fixed: a bad PCI line was also reported as a short in the texture memory |
 | 2.16 | Dec 2026 | First public release. A Voodoo2, Banshee, Voodoo3 or Voodoo4/5 is named as such, no longer taken for a Voodoo1 with broken PCI lines. Test pictures and scope loops are not started on a card that stopped answering. Warns when `MOJO2.LOG` cannot be written. Ignores `SST_BOARDS` |
 | 2.15 | Dec 2026 | Stops within seconds when the card hangs and says where. A test stopped with ESC no longer counts as passed or failed. Finds frame buffer address faults. Ignores `voodoo.ini`. Fixed: wrong results in a second run, crashes in the report |
 | 2.14 | Dec 2026 | Tells you which pins to reflow when the TMU or the texture memory is the suspect, and leaves out what you have already done |

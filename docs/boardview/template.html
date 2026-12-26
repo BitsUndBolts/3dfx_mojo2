@@ -190,7 +190,7 @@ th{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:
 <div class="toolbar">
   <div class="cards" id="cards" role="group" aria-label="Card layout"></div>
   <div class="search">
-    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search: FBI 53 · U9 2 · B27 · AD23 · GRX_CLK · lane 1 bit 7" aria-label="Search pins and nets">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search: FBI 53 · U9 2 · B27 · AD23 · GRX_CLK · FB-B bit 7" aria-label="Search pins and nets">
     <div class="results" id="results" hidden></div>
   </div>
   <button class="btn" id="bColors" aria-pressed="true" title="Colour pads by function">Colours</button>
@@ -619,9 +619,9 @@ function renderStart(){
   <ol><li>Hover any pad: the whole net lights up yellow, lines run to every connected pin, and the tooltip lists them.</li>
   <li>Click a pad to keep it selected. This panel then shows the net, notes from the schematics and the easiest place to probe.</li>
   <li>Click the net name (or a row of the netlist below) to see the whole net.</li>
-  <li>Search a pin (<span class="mono">FBI 53</span>, <span class="mono">U9 2</span>), a finger (<span class="mono">B27</span>), a signal (<span class="mono">GRX_CLK</span>, <span class="mono">AD23</span>) or a MOJO2 result (<span class="mono">lane 1 bit 7</span>).</li></ol>
+  <li>Search a pin (<span class="mono">FBI 53</span>, <span class="mono">U9 2</span>), a finger (<span class="mono">B27</span>), a signal (<span class="mono">GRX_CLK</span>, <span class="mono">AD23</span>) or a MOJO2 result (<span class="mono">FB-B bit 7</span>).</li></ol>
   <p class="small" style="margin-top:12px">Zoom in to read pin numbers, and further for pin names. <span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> and arrow keys work when the board has focus; <span class="kbd">Esc</span> clears.</p>
-  <p class="small" style="margin-top:8px">Pin 1 of the FBI and TMU is at the bottom-left corner (3dfx text upright). DRAM pin 1 is at the bottom end, right-hand row.${DATA.refs_confirmed?"":" A <b>?</b> after a DRAM's U-number means its lane is not confirmed yet."}</p></div>`;
+  <p class="small" style="margin-top:8px">Pin 1 of the FBI and TMU is at the bottom-left corner (3dfx text upright). DRAM pin 1 is at the bottom end, right-hand row.${DATA.refs_confirmed?"":" A <b>?</b> after a DRAM's U-number means it is not confirmed yet which one it is."}</p></div>`;
 }
 
 /* =============================== search =============================== */
@@ -632,8 +632,8 @@ function hit(c,n,desc){return {k:c+":"+n,label:pinLabel(c,n),desc:desc||chips[c]
 function netHits(net,desc){return [{net,label:"net "+net,desc:nets[net].pins.length+" pins"+(desc?" · "+desc:"")}].concat(nets[net].pins.length<=48?nets[net].pins.map(([c,p])=>hit(c,p)):[])}
 function parseQuery(q){
   q=q.trim().toLowerCase(); if(!q)return [];
-  let m=q.match(/lane\s*([0-3])\s*bit\s*(\d{1,2})/);
-  if(m&&+m[2]<16){const i=(+m[1])*16+(+m[2]);return netHits("FB_DATA_"+i,"MOJO2 lane "+m[1]+" bit "+m[2])}
+  let m=q.match(/fb[\s\-]*([a-d])\b.*?bit\s*(\d{1,2})/);
+  if(m&&+m[2]<16){const i="abcd".indexOf(m[1])*16+(+m[2]);return netHits("FB_DATA_"+i,"MOJO2 FB-"+m[1].toUpperCase()+" bit "+m[2])}
   m=q.match(/^(?:pci_?)?ad\s*(\d{1,2})$/); if(m&&nets["PCI_AD"+(+m[1])])return netHits("PCI_AD"+(+m[1]));
   m=q.match(/^([ab])\s*(\d{1,2})$/); if(m&&chips.PCI.pins[m[1].toUpperCase()+(+m[2])])return [hit("PCI",m[1].toUpperCase()+(+m[2]))];
   m=q.match(/^([a-z][a-z0-9 \-\.]*?)[\s\.:#]+(?:pin\s*)?(\d{1,3})$/);

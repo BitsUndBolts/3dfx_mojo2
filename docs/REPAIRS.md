@@ -26,7 +26,7 @@ pins. The picture in the [README](../README.md) shows how that looks. You can tr
 
 ## The corroded Monster 3D (October 2026)
 
-This is the card MOJO2 was written for. One data bit of the frame buffer was unreliable: bit 7, on two of
+This is the card MOJO2 was written for. One data line of the frame buffer was unreliable: bit 7 of one of
 the four memory chips. About half of the time a 1 came back as a 0. The fault got worse when the card was
 warm, and bending the board a little changed it, too. All of that sounds like a bad solder joint.
 
@@ -41,17 +41,18 @@ So I went through the usual steps:
 | Freeze spray | no change |
 | Replaced all four memory chips with new ones | no change |
 
-What finally helped was a closer look at *when* the bit failed. MOJO2 got a new test for this. It writes
-every possible value to the memory and checks which ones come back wrong. The failures were not random at
-all: it was always the same values, and they were the same on both memory chips.
+So the memory chips were not it, the traces were good and the joints had all been redone. MOJO2 pointed at
+the only thing left on that line: the FBI. I replaced it with one from a donor card, and the Monster 3D has
+passed every test since then.
 
-Two separate memory chips with separate traces don't fail in exactly the same way by chance. The only part
-they share is the FBI. I replaced it with one from a donor card, and the Monster 3D has passed every test
-since then.
+But MOJO2 was right for the wrong reason. It said that two separate memory chips failed in exactly the same
+way, and that only the FBI could do that. In December I measured with a multimeter which chip really holds
+which pixel. The "two chips" were one and the same, counted twice. The Monster 3D had one bad data line,
+FB_DATA_23, and at its end one bad connection inside the FBI.
 
-**What MOJO2 learned:** when two memory chips show the same failure pattern, it now suspects the FBI. It
-also asks what you have already tried, because a fault that survives new memory chips and a reflow is
-probably inside a chip.
+**What MOJO2 learned:** it asks what you have already tried, because a fault that survives new memory chips
+and a reflow is probably inside the FBI. Since version 2.17 it knows which chip holds which pixel. And if two
+chips really do fail alike, it takes that as a hint, not as a proof.
 
 All the logs of this repair, from the first run to the last, are in
 [`samples/monster3d`](../samples/monster3d).

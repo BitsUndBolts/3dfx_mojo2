@@ -27,7 +27,7 @@ XCHECK = [
              "chip, as in both reference designs. 117 lines were measured from the FBI / TMU pin itself; for "
              "FB_DATA_3–13 the other end was the RAMDAC, their FBI pins come from the pinout."},
     {"level": "same", "where": "Which memory chip is which",
-     "text": "Lanes A–D (0–3) = U9, U10, U11, U12. TMU groups 0–3 = U1, U2, U3, U4. The 50SB replica uses the same "
+     "text": "FB-A to FB-D = U9, U10, U11, U12. TMU groups 0–3 = U1, U2, U3, U4. The 50SB replica uses the same "
              "numbers."},
     {"level": "same", "where": "Texture banks (MOJO2) of U1–U4",
      "text": "MOJO2 reports texture faults by bank; bank n = TMU group n. Bank 0 = U1 (confirmed by a repair) and "

@@ -1,4 +1,4 @@
-MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 7 (4,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -28,16 +28,16 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   [INFO] PLL registers read FF: not readable here (emulator) - ignored
   3dfx FBI memory sizing: 2 MB   SLI detect: 0
   5 tries: 4 MB x0  2 MB x5  1 MB x0  0 MB x0
-  3dfx sizing pixels  (wrote -> read twice; 'word' = same 64-bit word)
+  3dfx sizing pixels  (wrote -> read twice; 'near' = pixels next to it)
    4 MB check (Z buffer, upper 2 MB):
-    Z     (128,100) lane 0  dead -> ffff ffff  no     word **** ffff ffff ffff
-    Z     (200,200) lane 0  55aa -> ffff ffff  no     word **** ffff ffff ffff
+    Z     (128,100) FB-C  dead -> ffff ffff  no     near **** ffff ffff ffff
+    Z     (200,200) FB-A  55aa -> ffff ffff  no     near **** ffff ffff ffff
      'no' = normal for a 2 MB frame buffer (no upper 2 MB)
    2 MB check, then 1 MB check:
-    front ( 50,100) lane 2  dead -> dead dead  ok     word 0000 0000 **** 0000
-    back  (178,436) lane 2  aa55 -> aa55 aa55  ok     word 0000 0000 **** 0000
-    front ( 10, 10) lane 2  dead -> dead dead  ok     word 0000 0000 **** 0000
-    front (100,200) lane 0  5a5a -> 5a5a 5a5a  ok     word **** 0000 0000 0000
+    front ( 50,100) FB-A  dead -> dead dead  ok     near 0000 0000 **** 0000
+    back  (178,436) FB-A  aa55 -> aa55 aa55  ok     near 0000 0000 **** 0000
+    front ( 10, 10) FB-A  dead -> dead dead  ok     near 0000 0000 **** 0000
+    front (100,200) FB-C  5a5a -> 5a5a 5a5a  ok     near **** 0000 0000 0000
   [PASS] 3dfx frame buffer sizing found 2 MB
   3dfx texture memory sizing: 2 MB (section 7 tests every texel)
 
@@ -56,79 +56,87 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 
 == 4  Frame buffer memory (FBI DRAM, 4 chips x 16 bit) =======================
   Layout 800x600, front + back buffer = 1.83 of 2 MB tested through the LFB.
-  'lane' = pixel column x mod 4 = one 16-bit slice of the 64-bit memory bus,
-  normally one DRAM chip. Use the scope menu (lane identify) to see which.
--- data lines: walking 1 / walking 0 per lane, lanes carry different bits
-    lane  bits stuck/reading 0       bits stuck/reading 1      
-          RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB
-     0    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     1    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     2    ..... ...... .....  (0000)   ..... ...... .....  (0000)
-     3    ..... ...... .....  (0000)   ..... ...... .....  (0000)
+  Every pixel is counted for the DRAM chip that holds it: FB-A .. FB-D carry
+  FB_DATA 0-15, 16-31, 32-47, 48-63. Scope menu S -> C finds them on a board.
+-- data lines: walking 1 / walking 0 per chip, neighbours carry different bits
+    DRAM chip   bits stuck/reading 0       bits stuck/reading 1      
+                RRRRR GGGGGG BBBBB           RRRRR GGGGGG BBBBB
+    FB-A        ..... ...... .....  (0000)   ..... ...... .....  (0000)
+    FB-B        ..... ...... .....  (0000)   ..... ...... .....  (0000)
+    FB-C        ..... ...... .....  (0000)   ..... ...... .....  (0000)
+    FB-D        ..... ...... .....  (0000)   ..... ...... .....  (0000)
     (bit 15 left, '.' = good, '1' = wrong.  front+back buffer)
   [PASS] all 64 frame buffer data lines OK
 -- address lines + every cell: unique value per pixel, then inverted
-    front x=  0 y=  0 expect 2f82 got 8dc9 (xor a24b)
-    front x=  1 y=  0 expect 8c0b got 53db (xor dfd0)
-    front x=  2 y=  0 expect 913d got 4637 (xor d70a)
-    front x=  3 y=  0 expect 981a got 106c (xor 8876)
-    front x=  4 y=  0 expect 1ea2 got f5a1 (xor eb03)
-    front x=  5 y=  0 expect b955 got 16cd (xor af98)
-    front x=  6 y=  0 expect 6609 got 7497 (xor 129e)
-    front x=  7 y=  0 expect 17fb got 1128 (xor 06d3)
+    front x=  0 y=  0 (FB-A) expect 2f82 got 8dc9 (xor a24b)
+    front x=  1 y=  0 (FB-B) expect 8c0b got 53db (xor dfd0)
+    front x=  2 y=  0 (FB-A) expect 913d got 4637 (xor d70a)
+    front x=  3 y=  0 (FB-B) expect 981a got 106c (xor 8876)
+    front x=  4 y=  0 (FB-A) expect 1ea2 got f5a1 (xor eb03)
+    front x=  5 y=  0 (FB-B) expect b955 got 16cd (xor af98)
+    front x=  6 y=  0 (FB-A) expect 6609 got 7497 (xor 129e)
+    front x=  7 y=  0 (FB-B) expect 17fb got 1128 (xor 06d3)
     pass 1 (normal) done, errors so far 473592
     pass 2 (inverted) done, errors so far 947184
   [FAIL] 947184 pixel errors.
-    wrong bits per lane (xor):  ffff ffff ffff ffff
+    wrong bits per chip FB-A..D (xor):  ffff ffff ffff ffff
     error map, 40-row bands top->bottom (. none  o few  # many):
-      front buffer even pixels: ###############   236798 errors  bits ffff
-      front buffer odd  pixels: ###############   236796 errors  bits ffff
-      back  buffer even pixels: ###############   236794 errors  bits ffff
-      back  buffer odd  pixels: ###############   236796 errors  bits ffff
+      front buffer FB-A: ###############   123134 errors  bits ffff
+      front buffer FB-B: ###############   123134 errors  bits ffff
+      front buffer FB-C: ###############   113664 errors  bits ffff
+      front buffer FB-D: ###############   113662 errors  bits ffff
+      back  buffer FB-A: ###############   123134 errors  bits ffff
+      back  buffer FB-B: ###############   123136 errors  bits ffff
+      back  buffer FB-C: ###############   113660 errors  bits ffff
+      back  buffer FB-D: ###############   113660 errors  bits ffff
     aliasing: pixels differing in y bit 4 share a cell (99999 hits)
     -> a DRAM address line (MA0-MA8), RAS or CAS is open/shorted:
        check the RAS/CAS series arrays and the FBI address pins.
--- lane interaction: does a failing bit depend on another lane's data?
-    lane 0 bit 15 = lane-0 chip I/O15: wrong in 24.7% of 0s, 24.7% of 1s
+-- line interaction: does a failing bit depend on another data line?
+    FB-A bit 15 = I/O15: wrong in 25.6% of 0s, 25.7% of 1s
       -> no partner bit found: noise, open line or a weak cell
-    lane 0 bit 14 = lane-0 chip I/O14: wrong in 24.7% of 0s, 24.7% of 1s
+    FB-A bit 14 = I/O14: wrong in 25.6% of 0s, 25.7% of 1s
       -> no partner bit found: noise, open line or a weak cell
-    lane 0 bit 13 = lane-0 chip I/O13: wrong in 24.7% of 0s, 24.7% of 1s
+    FB-A bit 13 = I/O13: wrong in 25.8% of 0s, 25.7% of 1s
       -> no partner bit found: noise, open line or a weak cell
-    lane 0 bit 12 = lane-0 chip I/O12: wrong in 24.6% of 0s, 24.7% of 1s
+    FB-A bit 12 = I/O12: wrong in 25.6% of 0s, 25.6% of 1s
       -> no partner bit found: noise, open line or a weak cell
 -- gate: under which condition does a failing bit fail?
     (only writes where the bit CAN fail; the condition that changes the
      error rate most is the line or address that is really involved)
-    lane 0 bit 15 (lane-0 chip, AD15) holding the failing value:
-      wrong in 24.6% of 120237 such writes
-      depends on pixel y bit 4: 0.0% when it is 1, 48.6% when 0
+    FB-A bit 15 (AD15) holding the failing value:
+      wrong in 25.5% of 119864 such writes
+      depends on pixel x bit 6: 0.0% when it is 1, 48.3% when 0
+      (next: pixel y bit 4: 0.0% / 48.3%)
       -> depends on the address: a DRAM address line (MA), RAS/CAS or
          one page/row region; check the address lines and arrays
-    lane 0 bit 14 (lane-0 chip, AD14) holding the failing value:
-      wrong in 24.6% of 120229 such writes
-      depends on pixel y bit 4: 0.0% when it is 1, 48.6% when 0
+    FB-A bit 14 (AD14) holding the failing value:
+      wrong in 25.5% of 120484 such writes
+      depends on pixel x bit 6: 0.0% when it is 1, 48.5% when 0
+      (next: pixel y bit 4: 0.0% / 48.5%)
       -> depends on the address: a DRAM address line (MA), RAS/CAS or
          one page/row region; check the address lines and arrays
-    lane 0 bit 13 (lane-0 chip, AD13) holding the failing value:
-      wrong in 24.6% of 120184 such writes
-      depends on pixel y bit 4: 0.0% when it is 1, 48.5% when 0
+    FB-A bit 13 (AD13) holding the failing value:
+      wrong in 25.5% of 120489 such writes
+      depends on pixel x bit 6: 0.0% when it is 1, 48.5% when 0
+      (next: pixel y bit 4: 0.0% / 48.5%)
       -> depends on the address: a DRAM address line (MA), RAS/CAS or
          one page/row region; check the address lines and arrays
-    lane 0 bit 12 (lane-0 chip, AD12) holding the failing value:
-      wrong in 24.5% of 120297 such writes
-      depends on pixel y bit 4: 0.0% when it is 1, 48.5% when 0
+    FB-A bit 12 (AD12) holding the failing value:
+      wrong in 25.6% of 119549 such writes
+      depends on pixel x bit 6: 0.0% when it is 1, 48.7% when 0
+      (next: pixel y bit 4: 0.0% / 48.7%)
       -> depends on the address: a DRAM address line (MA), RAS/CAS or
          one page/row region; check the address lines and arrays
--- memory or PCI write path?  (wrong/tested pixels, wrong bits per lane)
+-- memory or PCI write path?  (wrong/tested pixels, wrong bits FB-A..D)
     CPU random data, 0 write wait states  76800/153600  ffff ffff ffff ffff
     CPU random data, 1 write wait state   76800/153600  ffff ffff ffff ffff
     CPU writes FFFF, 0 write wait states      0/51200 
     CPU random, one write at a time       25600/51200   ffff ffff ffff ffff
     FBI draws stripes (no CPU data)           0/32768 
-    FBI draws ramps, lanes differ (2.0)       0/4096  
+    FBI draws ramps, chips differ (2.0)       0/4096  
     (ramps: each column vs. its band - finds errors that come and go;
-     32 words had lane 1 bit 7 != lane 3 bit 7)
+     in 0 column pairs the two chips of a word differed in bit 7)
     (0 write wait states = 3dfx default, 1 = SET SST_SLOWPCIWR=1)
     -> the cells alias (see above): that alone makes CPU-written random data
        fail, while fills, stripes and ramps (the same in every row) read
@@ -138,12 +146,12 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   The same random data in three pixel formats: each format puts a PCI AD
   line on a different memory bit. Errors that follow the AD line = lost on
   the way IN; errors that stay on one memory bit = memory side.
-    path                                    wrong/tested  wrong bits, lane 0-3
+    path                                    wrong/tested  wrong bits, FB-A..D
     CPU 565, 2 pixels per write             25600/51200   ffff ffff ffff ffff
     CPU 555, 2 pixels per write             25600/51200   ffff ffff ffff ffff
     CPU 888, 1 pixel per write              25600/51200   ffff ffff ffff ffff
     FIFO register c1 -> 1-pixel fills           0/8192  
-    FBI-drawn bands, lanes differ               0/8192    (centre 0)
+    FBI-drawn bands, chips differ               0/8192    (centre 0)
   -- per AD line (rate = wrong / tested writes of that line):
     AD31 B20  (odd pixel)  565  24.8%  555   --   888   --   FIFO   -- 
           -> unclear
@@ -217,23 +225,23 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 
 == 4c Read path: stored wrong, or read back wrong? ===========================
   Every other test reads back the same way (32-bit LFB reads, 565): bit b
-  of lanes 1+3 always returns on PCI AD(16+b). One random frame is written
+  of an odd pixel always returns on PCI AD(16+b). One random frame is written
   ONCE, read 4 times, then read with the FBI's word swap / byte swizzle
   (lfbMode bits 15/16), which bring each memory bit back on another AD line.
 -- the same frame read 4 times (forward, backward, forward, backward)
     wrong pixels per read:  25600  25600  25600  25600   (of 51200)
-    lane 0 bit 15 (AD15):  25.0% wrong per read; of the 3200 cells ever wrong,
-         3200 (100%) wrong in every read, 0 (0%) change from read to read
-    lane 0 bit 14 (AD14):  25.0% wrong per read; of the 3200 cells ever wrong,
-         3200 (100%) wrong in every read, 0 (0%) change from read to read
-    lane 0 bit 13 (AD13):  25.0% wrong per read; of the 3201 cells ever wrong,
-         3201 (100%) wrong in every read, 0 (0%) change from read to read
-    lane 0 bit 12 (AD12):  25.0% wrong per read; of the 3203 cells ever wrong,
-         3203 (100%) wrong in every read, 0 (0%) change from read to read
-    lane 0 bit 11 (AD11):  25.0% wrong per read; of the 3199 cells ever wrong,
-         3199 (100%) wrong in every read, 0 (0%) change from read to read
-    lane 0 bit 10 (AD10):  25.0% wrong per read; of the 3199 cells ever wrong,
-         3199 (100%) wrong in every read, 0 (0%) change from read to read
+    FB-A bit 15 (AD15):  26.0% wrong per read; of the 3330 cells ever wrong,
+         3330 (100%) wrong in every read, 0 (0%) change from read to read
+    FB-A bit 14 (AD14):  26.3% wrong per read; of the 3371 cells ever wrong,
+         3371 (100%) wrong in every read, 0 (0%) change from read to read
+    FB-A bit 13 (AD13):  26.2% wrong per read; of the 3350 cells ever wrong,
+         3350 (100%) wrong in every read, 0 (0%) change from read to read
+    FB-A bit 12 (AD12):  25.9% wrong per read; of the 3318 cells ever wrong,
+         3318 (100%) wrong in every read, 0 (0%) change from read to read
+    FB-A bit 11 (AD11):  26.0% wrong per read; of the 3322 cells ever wrong,
+         3322 (100%) wrong in every read, 0 (0%) change from read to read
+    FB-A bit 10 (AD10):  26.2% wrong per read; of the 3359 cells ever wrong,
+         3359 (100%) wrong in every read, 0 (0%) change from read to read
     (+58 more failing bits, counted in the share below)
     (a coin flip at every read leaves ~7% of those cells wrong in all 4 reads,
      a value stored wrong ~100%)
@@ -243,11 +251,11 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     word swap       FBI hands the word out with an unknown order - mode skipped
     byte swizzle    FBI hands the word out with an unknown order - mode skipped
     swap + swizzle  FBI hands the word out with an unknown order - mode skipped
-    lane 0 bit 15: normal read on AD15  wrong 25.0%  (AD15: 25.1% of reads)
-    lane 0 bit 14: normal read on AD14  wrong 25.0%  (AD14: 25.3% of reads)
-    lane 0 bit 13: normal read on AD13  wrong 25.0%  (AD13: 25.2% of reads)
-    lane 0 bit 12: normal read on AD12  wrong 25.0%  (AD12: 25.0% of reads)
-    (value map skipped: 64 failing bits - an address fault or a whole lane)
+    FB-A bit 15: normal read on AD15  wrong 26.0%  (AD15: 25.1% of reads)
+    FB-A bit 14: normal read on AD14  wrong 26.3%  (AD14: 25.3% of reads)
+    FB-A bit 13: normal read on AD13  wrong 26.2%  (AD13: 25.2% of reads)
+    FB-A bit 12: normal read on AD12  wrong 25.9%  (AD12: 25.0% of reads)
+    (value map skipped: 64 failing bits - an address fault or a whole chip)
   [FAIL] the same cells are wrong in every read (stored wrong or a data-
          dependent misread); the read swap gave no usable result (too many
          errors, or the FBI ignored the swap bits)
@@ -382,7 +390,7 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   FB bus: FBI<->DRAM traces/vias/joints    [######....]  56%  check
       x6.0  frame buffer cells alias: address line / RAS / CAS
       x2.0  a failing bit depends on the address
-      /1.7  FBI-drawn bands (lanes differ) read back exactly
+      /1.7  FBI-drawn bands (chips differ) read back exactly
   FBI chip (500-0003)                      [#########.]  87%  probably OK
       x2.0  frame buffer cells alias (FBI address pins)
       /1.4  fills, triangles, Gouraud, dither table correct
@@ -436,4 +444,4 @@ MOJO2 2.16 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     55%  Open / shorted DRAM address line (MA0-MA8), RAS or CAS ...
     30%  Series arrays in the RAS/CAS lines (RP17/RP18 on a Monster 3D)
-  Time 120 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 76 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

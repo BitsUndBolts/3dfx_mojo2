@@ -468,8 +468,30 @@ int set_grxclk(int mhz, int ftdel, int tfdel)
    not clear the banking bits, so they are cleared here explicitly. */
 int g_fb_banked = 0;
 
+/* 2.17: which of the four frame buffer DRAMs holds a pixel. The memory is
+   made of tiles of 64 x 16 pixels (2 KB). A tile lives in TWO chips: even
+   pixels in one, odd pixels in the other. The next tile lives in the other
+   two chips. The Z/aux buffer has the two pairs swapped, so that the FBI can
+   work on the colour and the depth of the same pixel at the same time.
+     chip n carries FB_DATA 16n .. 16n+15
+   Up to 2.16 MOJO2 took x mod 4 for the chip: wrong, x and x+2 are always in
+   the SAME chip. Measured with a multimeter (scope menu S -> C), and for the
+   Z buffer by reading its memory back as colour. Not measured with the DRAM
+   banking of a 4 MB board. */
+static int g_tiles_x = 10;                      /* tiles per row: 10 at 640, 13 at 800 */
+
+int px_chip(int buf, int x, int y)
+{
+    int tile = (y >> 4) * g_tiles_x + (x >> 6) + (buf == 2);
+    return (x & 1) + 2 * (tile & 1);
+}
+
+/* tell px_chip the layout, for code that calls sst1InitSetResolution itself */
+void px_layout(sst1VideoTimingStruct *rez) { g_tiles_x = (int)rez->tilesInX_Over2; }
+
 static void set_layout(sst1VideoTimingStruct *rez)
 {
+    px_layout(rez);
     sst1InitSetResolution(sstbase, rez, g_fb_banked ? 1 : 0);
     if (!g_fb_banked)
         ISET(sst->fbiInit2, IGET(sst->fbiInit2) & ~(SST_DRAM_BANKING_CONFIG | SST_EN_DRAM_BANKED));
@@ -478,8 +500,8 @@ static void set_layout(sst1VideoTimingStruct *rez)
 
 void layout_640(void) { set_layout(&SST_VREZ_640X480_60); }
 
-/* 2.8 (B6): 800x600 tiling (832 pixels = 26 tiles = 13 pages of 4 KB per
-   tile row) with the buffer offset chosen by the caller, so front, back
+/* 2.8 (B6): 800x600 tiling (832 pixels = 13 tiles of 64 x 16 per tile row,
+   two tiles = one 4 KB page) with the buffer offset chosen by the caller, so front, back
    and Z/aux buffer together span the whole frame buffer */
 void layout_full(int pages)
 {
@@ -577,6 +599,24 @@ void r_tri_flat(int x, int y, int size, FxU32 rgb, int dither)
     wait_render("FBI triangle");
 }
 
+/* 2.17: the FBI reads one block and writes it back unchanged (blending with
+   source x 0 + destination x 1), n times without a pause: the frame buffer
+   data lines carry the block's own pixels nearly all the time. */
+void r_rewrite_block(int buf, int x, int y, int w, int h, int n)
+{
+    fifo_wait(8);
+    ISET(sst->clipLeftRight, ((FxU32)x << 16) | (FxU32)(x + w));
+    ISET(sst->clipBottomTop, ((FxU32)y << 16) | (FxU32)(y + h));
+    ISET(sst->fbzColorPath, SST_RGBSEL_C1 | SST_CC_PASS);
+    ISET(sst->alphaMode, SST_ENALPHABLEND | (SST_A_ZERO << SST_RGBSRCFACT_SHIFT) |
+         (SST_A_ONE << SST_RGBDSTFACT_SHIFT));
+    ISET(sst->fbzMode, (buf ? SST_DRAWBUFFER_BACK : SST_DRAWBUFFER_FRONT) | SST_RGBWRMASK | SST_ENRECTCLIP);
+    tri_regs(x, y, w + h + 2, 0, 0);
+    while (--n > 0) { fifo_wait(1); ISET(sst->triangleCMD, 0); }
+    wait_render("block rewrite");
+    ISET(sst->alphaMode, 0);
+}
+
 void r_tri_tex(int x, int y, int size)
 {
     tri_regs(x, y, size, 0, 0);
@@ -595,11 +635,11 @@ void r_tex_rect(int x, int y, int w, int h, int s0, int t0)
 #define LFBP(x, y) ((volatile FxU32 *)((char *)sstbase + SST_LFB_ADDR + (y) * 2048 + (x) * 2))
 
 FxU32 lfb_rd32_raw(int x, int y) { return *LFBP(x & ~1, y); }
-FxU32 lfb_rd32(int x, int y) { return sim_rd(*LFBP(x & ~1, y)); }
+FxU32 lfb_rd32(int x, int y) { return sim_rd(sim_dram(g_lfb_rbuf, x & ~1, y, *LFBP(x & ~1, y))); }
 
 FxU16 lfb_pix(int x, int y)
 {
-    FxU32 d = sim_rd(*LFBP(x & ~1, y));
+    FxU32 d = lfb_rd32(x, y);
     return (FxU16)((x & 1) ? (d >> 16) : (d & 0xFFFF));
 }
 
@@ -628,11 +668,8 @@ void read_block(int x, int y, int w, int h, FxU16 *dst)
         volatile FxU32 *p = LFBP(x & ~1, y + j);
         int xx = x & ~1, k = 0;
         for (i = 0; i < w + (x & 1); i += 2) {
-            FxU32 d = sim_rd(p[i >> 1]);
-            if (opt.sim == SIM_FBLANE || opt.sim == SIM_DQLEAK || opt.sim == SIM_DQDET)
-                d = (FxU32)sim_dram(xx + i, (FxU16)d) | ((FxU32)sim_dram(xx + i + 1, (FxU16)(d >> 16)) << 16);
+            FxU32 d = sim_rd(sim_dram(0, xx + i, y + j, p[i >> 1]));
             if (xx + i >= x) dst[j * w + k++] = (FxU16)(d & 0xFFFF);
-            if (opt.sim == SIM_FBSTUCK && g_lfb_rbuf == 0) d |= 1UL << (16 + opt.simA);
             if (xx + i + 1 >= x && k < w) dst[j * w + k++] = (FxU16)(d >> 16);
         }
     }
@@ -737,19 +774,17 @@ FxU32 sim_wr(FxU32 v, int path)
     return v;
 }
 
-/* DRAM-side faults, applied to a pixel as it is read back (x = pixel
-   column, so x & 3 = lane). Stuck bits are idempotent, so applying them
-   again to CPU data that was already corrupted on the way in is harmless. */
-FxU16 sim_dram(int x, FxU16 v)
+/* one pixel as it comes out of DRAM chip c (faults of a single chip) */
+static FxU16 sim_chip(int buf, int c, FxU16 v)
 {
-    int lane = x & 3;
-    if (opt.sim == SIM_FBLANE && lane == (opt.simA & 3)) v &= (FxU16)~(1u << opt.simB);
-    if (opt.sim == SIM_DQLEAK && ((opt.simA >> lane) & 1)) {
+    if (opt.sim == SIM_FBCHIP && c == opt.simA) v &= (FxU16)~(1u << opt.simB);
+    if (opt.sim == SIM_FBSTUCK && buf == 0 && c == 1) v |= (FxU16)(1u << opt.simA);
+    if (opt.sim == SIM_DQLEAK && ((opt.simA >> c) & 1)) {
         FxU16 a = (FxU16)(1u << (opt.simB & 15)), b = (FxU16)(1u << (opt.simC & 15));
         if (((v & a) != 0) != ((v & b) != 0) && (sim_rand() & 1))
             v = (FxU16)((v & ~a) | ((v & b) ? a : 0));
     }
-    if (opt.sim == SIM_DQDET && ((opt.simA >> lane) & 1)) {
+    if (opt.sim == SIM_DQDET && ((opt.simA >> c) & 1)) {
         FxU16 a = (FxU16)(1u << (opt.simB & 15)), b = (FxU16)(1u << (opt.simC & 15)), o = (FxU16)(v & ~a & ~b);
         int ones = 0;
         while (o) { ones += o & 1; o >>= 1; }
@@ -757,6 +792,31 @@ FxU16 sim_dram(int x, FxU16 v)
             v = (FxU16)((v & ~a) | ((v & b) ? a : 0));
     }
     return v;
+}
+
+/* DRAM-side faults, applied to the pixels x (even) and x+1 of buffer buf as
+   they are read: these two are one 32-bit word in two chips. */
+FxU32 sim_dram(int buf, int x, int y, FxU32 d)
+{
+    int c;
+    FxU16 p0, p1;
+    if (opt.sim != SIM_FBCHIP && opt.sim != SIM_FBSTUCK && opt.sim != SIM_DQLEAK &&
+        opt.sim != SIM_DQDET && opt.sim != SIM_CHIPBRIDGE) return d;
+    c = px_chip(buf, x, y);
+    p0 = sim_chip(buf, c, (FxU16)d);
+    p1 = sim_chip(buf, c + 1, (FxU16)(d >> 16));
+    if (opt.sim == SIM_CHIPBRIDGE && (c >> 1) == opt.simA) {
+        FxU16 m = (FxU16)(1u << opt.simC), o0 = p0, o1 = p1;
+        if ((p0 ^ p1) & m) {
+            if (opt.simB) {                         /* wired AND: a short, 0 wins */
+                if ((sim_rand() % 100) < 85) { p0 &= (FxU16)~m; p1 &= (FxU16)~m; }
+            } else {
+                if (sim_rand() & 1) p0 = (FxU16)((p0 & ~m) | (o1 & m));
+                if (sim_rand() & 1) p1 = (FxU16)((p1 & ~m) | (o0 & m));
+            }
+        } else if ((sim_rand() % 100) < 4) p1 &= (FxU16)~m;
+    }
+    return (FxU32)p0 | ((FxU32)p1 << 16);
 }
 
 /* inside the FBI, on the way OUT: every LFB read (after the FBI's own
