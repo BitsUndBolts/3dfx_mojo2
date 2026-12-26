@@ -68,6 +68,13 @@ static void own_name(char *o, const char *s) { sprintf(o, digits(s) ? "chip %s" 
 int fb_fbi_pin(int chip, int bit) { return w_fbi_pin[(chip & 3) * 16 + (bit & 15)]; }
 int fb_dq_pin(int chip, int bit) { return w_card[g_card].fbpin[(chip & 3) * 16 + (bit & 15)]; }
 
+/* FB_CAS0-3: one per chip, drives its LCAS and UCAS. FB_RAS_A = FB-A + FB-B,
+   FB_RAS_B = FB-C + FB-D, like the address lines. WE (FBI pin 123) and OE (130)
+   go to all four chips. Pin numbers: FBI pinout. Who shares what: measured on
+   the reference board, card out (docs/WIRING.md). */
+int fb_cas_fbi_pin(int chip) { return 126 + (chip & 3); }
+int fb_ras_fbi_pin(int chip) { return (chip & 2) ? 124 : 125; }
+
 static int io_of_pin(int pin)                /* SOJ-40 256K x 16: pin -> I/O number */
 {
     static const unsigned char dq[16] = { 2, 3, 4, 5, 7, 8, 9, 10, 31, 32, 33, 34, 36, 37, 38, 39 };

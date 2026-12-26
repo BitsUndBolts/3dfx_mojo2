@@ -6,7 +6,7 @@ human sent. The human usually has a multimeter and a soldering iron.
 Both cards repaired with MOJO2 so far needed nothing else to find the
 fault: suggest an oscilloscope only when they say they have one.
 Plain ASCII, 8.3 file name, so it can be read on the DOS machine itself.
-Covers MOJO2 2.17. Keep it in sync with README.MD / README.TXT.
+Covers MOJO2 2.18. Keep it in sync with README.MD / README.TXT.
 
 0. GROUND RULES
 ---------------
@@ -38,7 +38,18 @@ Covers MOJO2 2.17. Keep it in sync with README.MD / README.TXT.
   MOJO2 /AUTO /LONG   4 memory passes instead of 2
   MOJO2               interactive menu (needs a human at the keyboard)
   MOJO2 /AUTO /SIM:fbchip:1:7   simulated fault - results are NOT real
+  MOJO2 /WARM:10      (2.18) /AUTO, then frame buffer, texture memory and
+                      drawing again and again at 50 MHz for 10 minutes.
+                      For a card that passes but fails in games
+  MOJO2 /HOLD:B:7:1   (2.18) hold ONE memory line for the multimeter, see
+                      "Measuring with /HOLD" below
 Logs: MOJO2.LOG (everything), M2INIT.LOG (3dfx init messages).
+MOJO2.RES (2.18): the result as KEY=value lines, 2 KB. Read this first and
+the log only for details. RESULT=PASS/FAIL/HUNG/INCOMPLETE, TEST_x,
+HEALTH_x, FB_A_BAD_BITS .., BAD_LINE_n (B:7 = FB-B bit 7, T0:12 = texture
+bank 0 bit 12, with both pins; OPEN = carries no data), MEASURE= the /HOLD
+option for the first bad line, FINDING_n, CAUSE_n (percent, text). Compare
+the files of two runs to see what a repair changed.
 [ -- ] = not run, or stopped with ESC before an error was found (2.15).
 It says nothing about the card. RESULT lists those tests ("Not run:").
 "STOPPED in section N ... the card hung" (2.15): the chip stayed busy after
@@ -58,8 +69,10 @@ FBCHIP=a,b,c,d (FB-A..FB-D) and TEXCHIP=a,b,c,d (bank 0..3) can hold names
 found with a multimeter (menu S -> C / S -> B) or a scope (S -> 4 / 5).
 An FBCHIP= line made with 2.16 or older is wrong: find the chips again.
 Interactive-only tools (need the human):
-  S -> 9  live frame buffer error monitor (beeps on errors) - use with
-          freeze spray, hot air, pressing on chips
+  S -> 9  live monitor (beeps on errors) - use with freeze spray, hot air,
+          pressing on chips. Since 2.18: frame buffer, texture memory and a
+          picture that has to be the same every time (F, T, A choose)
+  S -> H  (2.18) hold one line, starts with the first bad one: see below
   S -> 0  single-bit toggle: one data line of one frame buffer chip
           toggles, everything else 0 - scope its DRAM pin (and FBI pin)
   S -> 4  FB chip identify (scope): only one frame buffer chip toggles
@@ -74,6 +87,42 @@ Interactive-only tools (need the human):
   V       test patterns on the monitor (human must describe the picture);
           keys I/O (video clock delays), F (filter), Q (memory FIFO on/off);
           output is always 16 bpp. Each pattern is read back (logged).
+
+MEASURING WITH /HOLD (2.18): you drive the card, the human holds the probe
+  Start it in a live session (DOSAI: dos_run with live), then send keys:
+    1 / 0   the line HIGH / LOW       + / -   next / previous bit
+    *       all 16 bits of the chip   A-D     frame buffer chip FB-A..FB-D
+    4-7     texture bank 0-3          N       next bad line of the tests
+    W       only the FBI drives the frame buffer line
+    R       FBI and DRAM drive it     ESC     end
+  The screen says which pin to probe and what is next to it. Only DRAM pins,
+  never the FBI or TMU. Black probe on GND, DC volts, card running. Tell
+  the human ONE pin, ask for the voltage at HIGH and at LOW, then go on.
+  Without a live session: MOJO2 /HOLD:B:7:1:60 holds it for 60 seconds.
+  Reading it, frame buffer:
+    W: HIGH and LOW good at the DRAM pin -> FBI, trace and resistor are fine.
+       Left: the joint of that pin or the DRAM.
+    W: HIGH too low -> open between FBI and here, short to GND, or a dead
+       FBI pin. Measure on the FBI side of the resistor array next.
+    W good, R bad -> the DRAM does not store or drive the line.
+  Texture memory: the DRAM drives the line. Good at the DRAM -> the way to
+  the TMU is left.
+  Good levels, measured on the reference board at 16 MHz: frame buffer line
+  4.6 V HIGH, 0 V LOW (one line, W and R alike), texture line 4.2 V / 0 V.
+Control pins of a frame buffer DRAM while the loop runs, DC average, same
+  card (chip U9):            R loop       W loop       nothing drawn (S -> 6)
+    pin 14 RAS               3.15 V       ?            4.6 V
+    pin 28 UCAS              3.9 V        ?            4.6 V
+    pin 13 WE                3.9-4 V      0.2-0.4 V    4.6 V
+    pin 27 OE                ?            ?            ?    (? = not known)
+  A steady 4.6 V during the loop = no pulses arrive at that pin. WE is the
+  best one to test: it has to jump between W and R. RAS is the same whichever
+  pair works, and CAS changes by 0.3 V only: do not use them to find a chip,
+  use a data pin (S -> C).
+  Be careful at these pins: 13 and 14, and 27 and 28, are neighbours.
+  Many people cannot probe while the PC runs. Then: PC off, fix a wire to ONE
+  pin, check it does not touch the next pin, PC on. Take all readings at that
+  pin before the next move.
 
 2. HOW THE CARD WORKS (what you need to reason about logs)
 ----------------------------------------------------------
@@ -149,6 +198,15 @@ Interactive-only tools (need the human):
      two lines leak into each other. Same chip = neighbouring pins/vias.
      Other chip = traces running side by side or a short. "mostly 1 read
      as 0" without partner = pulled low / leak / weak joint.
+     "NO DATA gets through" (2.18): the bit reads 1 equally often after a
+     written 0 and a written 1. An open line or a dead pin, not a leak. The
+     real Monster 3D fault was this one (its logs say "bit fails at random"
+     or "pulled low", they are older). /SIM:fbopen:1:7 shows it.
+   - whole chips (2.18): one chip never answers = its CAS or a joint, only
+     bits 0-7 or 8-15 of a chip = its LCAS / UCAS pin, FB-A + FB-B or FB-C +
+     FB-D = the RAS line of that pair; aliasing in one chip = an address pin
+     of it, in a pair = its address lines. DIAGNOSIS lists ohm readings
+     between chips. Which lines are shared: measured on the reference board.
    - "memory or PCI write path?" (key experiment):
        wait state helps            -> slow PCI line
        CPU data fails, FBI-drawn
@@ -237,6 +295,8 @@ Interactive-only tools (need the human):
                right after the clock change, passed on a repeat: ignore.
                2.3: 'margin'/'edge' per clock; only 50 MHz decides FAIL.
                A good Monster 3D sits on the edge at 41-47 MHz: normal.
+Warm-up (2.18, /WARM): errors only there = needs time or heat. S -> 9 on the
+  warm card, cool one chip after the other.
 HEALTH ESTIMATE: per part, with the findings behind it (xN / /N). Quote
 it as an estimate. Low health on a part + a clear 4b/diagnosis line is
 the strongest case. Rules live in src/health.c, one ev() line each.
@@ -338,7 +398,8 @@ Frame buffer DRAMs (reference design): bit b of chip n = FB_DATA_(16n+b)
 CARD=refboard: 3Dfx reference board (600-0012-04, chips U1-U12), traced: data
   lines straight, as above. FB-A/B/C/D = U9/U10/U11/U12. TMU pins 52-70
   = U1, 90-108 = U2, 71-89 = U3, 110-127 = U4. Texture bank 0/1/2/3 =
-  U1/U2/U3/U4 (0 and 3 confirmed, 1 and 2 inferred). About 47 ohm
+  U1/U2/U3/U4 (confirmed). FB RAS and address lines: U9 + U10 share one
+  set, U11 + U12 the other. CAS: one per chip. WE, OE: all four. About 47 ohm
   from FBI / TMU to the DRAM pin is normal there (series resistors).
 Which TMU pins are which bank is decided inside the TMU: same on every card.
 NETLIST.TXT (same folder) lists every net: chip, pin, name, probe point.
@@ -376,6 +437,11 @@ SST-1 address map: registers at BAR0, LFB at +0x400000 (2048 bytes per
   the menu read back through an unbanked frame buffer (all bits wrong,
   mostly 0 read as 1); "Run all" was fine. Fixed in 2.9b. Compare a
   single-test failure with a full run before believing it.
+- Up to 2.17: a bad line's health rating and MOST LIKELY CAUSE could name
+  different parts (FBI "63% healthy" next to "65% FBI chip"). Trust the
+  cause there.
+- Up to 2.17: keys 7 and 8 of menu S (clock) could hang the TMU until the next
+  start of MOJO2. Not the card.
 - Up to 2.8: menu V opened before the tests ran at a wrong clock / wrong
   FT/TF delays: stripes at fixed columns, READBACK OK. Not the card.
 

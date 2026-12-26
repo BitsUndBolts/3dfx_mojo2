@@ -1,4 +1,4 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 7 (4,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -151,7 +151,7 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 555, 2 pixels per write             25600/51200   ffff ffff ffff ffff
     CPU 888, 1 pixel per write              25600/51200   ffff ffff ffff ffff
     FIFO register c1 -> 1-pixel fills           0/8192  
-    FBI-drawn bands, chips differ               0/8192    (centre 0)
+    FBI-drawn bands, chips differ               0/8192   c0
   -- per AD line (rate = wrong / tested writes of that line):
     AD31 B20  (odd pixel)  565  24.8%  555   --   888   --   FIFO   -- 
           -> unclear
@@ -444,4 +444,4 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     55%  Open / shorted DRAM address line (MA0-MA8), RAS or CAS ...
     30%  Series arrays in the RAS/CAS lines (RP17/RP18 on a Monster 3D)
-  Time 76 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 75 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

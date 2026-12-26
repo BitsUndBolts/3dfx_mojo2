@@ -185,7 +185,12 @@ void result_page(long secs)
     nr = R.init.pass ? test_names(1) : 0;       /* no card, no init: said above */
     if (nr) {
         name_lines("  Not run: ");
-    } else if (!nf) outa(A_PASS, "  All tests passed.\n");
+    } else if (!nf && !R.hung) outa(A_PASS, "  All tests passed.\n");
+    if (R.warm_s) {
+        int e = (R.warm_fb | R.warm_tex | R.warm_pic) != 0;
+        outa(e ? A_FAIL : A_PASS, "  Warm-up test, %ld:%02ld minutes at 50 MHz: %s.\n", R.warm_s / 60, R.warm_s % 60,
+             e ? "ERRORS, see below" : "no error");
+    }
     if (R.clk_warn) out("  Note: some clocks other than 50 MHz have no FT/TF margin (section 10).\n");
     for (i = 0; i < g_dn && i < 4 && !(nf == 0 && !strncmp(g_dsum[0], "All tests passed", 16)); i++) {
         outa(A_WARN, "  %d) ", i + 1);
@@ -203,8 +208,50 @@ void result_page(long secs)
         out("  Most likely cause:\n");
         for (i = 0; i < g_rkn; i++) { out("   %3d%%  ", g_rkp[i]); wrapout(g_rk[i], 0, 68, 1); }
     } else if (*g_rk_none) out("  %s\n", g_rk_none);
-    if (secs >= 0) out("  Time %ld s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  %s\n", secs,
-                       log_ok() ? "Log: MOJO2.LOG" : "No log file.");
+    if (secs >= 0) out("  Time %ld s.  Pins: NETLIST.TXT.  %s  %s\n", secs,
+                       *hold_option() ? "Measure it: menu S -> H." : "Scope helpers: menu S.", log_ok() ? "Log: MOJO2.LOG" : "No log file.");
+}
+
+/* 2.18: MOJO2.RES, the result for a program (DOSAI, a batch file, a script
+   that compares two runs): one KEY=value per line, about 1 KB. Keys only get
+   added, never renamed. */
+static void result_file(long secs)
+{
+    static const char *key[] = { "PCI", "INIT", "DAC", "PCI_LINES", "FB_DATA", "FB_CELLS", "WRITE_PATH", "READ_PATH",
+        "FB_WHOLE", "FBI_RENDER", "TMU_ANSWERS", "TMU_CONST", "TMU_CONFIG", "TEX_SIZE", "TEX_DATA", "TEX_CELLS",
+        "TEX_GOOD", "TF_BUS", "DELAYS", "CLOCKS" };
+    TR *t[] = { &R.pci, &R.init, &R.dacbus, &R.pcibus, &R.fbdata, &R.fbaddr, &R.wpath, &R.rpath,
+        &R.fbfull, &R.fbirender, &R.tmuresp, &R.tmuconst, &R.tmucfg, &R.texsize, &R.texdata, &R.texaddr,
+        &R.texgood, &R.tf, &R.ftsweep, &R.clk };
+    char k[24], v[120];
+    int i;
+    FILE *f = fopen("MOJO2.RES", "w");
+    if (!f) return;
+    fprintf(f, "MOJO2=%s\n", MOJO2_VERSION);
+    fprintf(f, "RESULT=%s\n", R.hung ? "HUNG" : tests_failed() || (R.warm_fb | R.warm_tex | R.warm_pic) ? "FAIL" : test_names(1) ? "INCOMPLETE" : "PASS");
+    if (opt.sim) fprintf(f, "SIMULATED=%d,%d,%d,%d\n", opt.sim, opt.simA, opt.simB, opt.simC);
+    if (R.hung) fprintf(f, "HUNG_IN=%s\n", R.hung_sec);
+    fprintf(f, "SECONDS=%ld\nCARD=%s\n", secs, card_key(g_card));
+    fprintf(f, "REPLACED=%s\nREWORKED=%s\n", replaced_text(), reworked_text());
+    fprintf(f, "FB_MB=%d\nTEX_MB=%d\n", R.fb_mb_3dfx, R.tex_mb);
+    for (i = 0; i < (int)(sizeof(t) / sizeof(t[0])); i++)
+        fprintf(f, "TEST_%s=%s\n", key[i], !t[i]->ran ? (t[i] == &R.texgood ? "NOT_NEEDED" : "NOT_RUN") : t[i]->pass ? "PASS" : "FAIL");
+    for (i = 0; health_part(i, k, v); i++) fprintf(f, "HEALTH_%s=%s\n", k, v);
+    for (i = 0; i < 4; i++)
+        fprintf(f, "FB_%c_BAD_BITS=%04X\n", 'A' + i, R.fb_s0[i] | R.fb_s1[i] | R.fb_xor[i]);
+    for (i = 0; i < 4; i++)
+        fprintf(f, "TEX_%d_BAD_BITS=%04X\n", i,
+                /* with a bad frame buffer: only what was seen through its good bits */
+                R.texgood.ran ? R.txg_xor[i] : R.tb_s0[i] | R.tb_s1[i] | R.tb_xor[i]);
+    fprintf(f, "FB_ERRORS=%lu\nTEX_ERRORS=%lu\n", R.fb_err, R.texgood.ran ? R.txg_err : R.tx_err);
+    if (R.warm_s)
+        fprintf(f, "WARM_SECONDS=%ld\nWARM_FIRST_ERROR=%ld\nWARM_FB_ERRORS=%lu\nWARM_TEX_ERRORS=%lu\nWARM_BAD_PICTURES=%lu\n",
+                R.warm_s, R.warm_first, R.warm_fb, R.warm_tex, R.warm_pic);
+    for (i = 0; bad_line_text(i, v); i++) fprintf(f, "BAD_LINE_%d=%s\n", i + 1, v);
+    if (*hold_option()) fprintf(f, "MEASURE=%s\n", hold_option());
+    for (i = 0; i < g_dn && i < 8; i++) fprintf(f, "FINDING_%d=%s\n", i + 1, g_dsum[i]);
+    for (i = 0; i < g_rkn; i++) fprintf(f, "CAUSE_%d=%d %s\n", i + 1, g_rkp[i], g_rk[i]);
+    fclose(f);
 }
 
 static int one_chip(FxU16 *m, int *chip)
@@ -242,7 +289,7 @@ static void candk(Cand *c, int *n, int kind, int pct, const char *fmt, ...)
 /* 2.6: re-weigh the frame buffer DQ-line candidates with what the owner
    already did (MOJO2.CFG) and with the 4c value map, then scale back to
    100%. Factors: same scale as src/health.c (judgement, not statistics). */
-static char g_adj[160];
+static char g_adj[260];
 static void rank_adjust(Cand *c, int n)
 {
     double w[8], f[8], sum = 0;
@@ -258,6 +305,8 @@ static void rank_adjust(Cand *c, int n)
         f[K_FBIJ] *= 2; f[K_DRAMJ] *= 2; f[K_LEAK] *= 1.5; f[K_TRACE] *= 1.5;
         strcat(g_adj, ", errors change with freeze spray");
     }
+    if (g_replaced & RP_FBI) { f[K_FBI] *= 0.1; strcat(g_adj, ", FBI replaced"); }
+    if (fb_line_open(0)) { f[K_LEAK] *= 0.2; strcat(g_adj, ", the line carries no data"); }
     if (sig) {
         f[K_FBI] *= 1.6; f[K_PWR] *= 1.5;
         f[K_LEAK] *= 0.5; f[K_TRACE] *= 0.5; f[K_DRAMJ] *= 0.5; f[K_DRAM] *= 0.4; f[K_FBIJ] *= 0.7;
@@ -312,6 +361,8 @@ static int g_ad0 = -1;
 /* section 4b says the bit is lost inside the FBI (and 3b passed) */
 static int inside_fbi(void)
 {
+    int m;
+    if (fb_select_fault(&m)) return 0;          /* every bit is wrong then: 4b says nothing */
     return R.wpath.ran && R.pcibus.ran && R.pcibus.pass &&
            (R.wp_class == WPC_FIFO || R.wp_class == WPC_LFBPATH ||
             R.wp_class == WPC_PACK16 || R.wp_class == WPC_MEMSIDE_FBI);
@@ -328,6 +379,185 @@ static const char *wpc_where(void)
     return "its write path";
 }
 
+/* a failing bit that depends on another data line, and no other finding that
+   explains it better: two lines interfere. *v = which one (ia_v / ia_p) */
+static int lines_interfere(int *v)
+{
+    int i;
+    if ((R.pcibus.ran && !R.pcibus.pass && R.pci_ka >= 0) || g_pciw || g_pcic || rp_readpath()) return 0;
+    for (i = 0; i < R.ia_n; i++) if (R.ia_p[i] >= 0) { if (v) *v = i; return 1; }
+    return 0;
+}
+
+/* The candidates when the error sits on a data line between the FBI and a
+   frame buffer DRAM (4b), re-weighed with what the owner already did.
+   0 = another pattern. MOST LIKELY CAUSE and the health of the three parts
+   involved both come from here: up to 2.17 the health was worked out on its
+   own and called the FBI 63% healthy next to "65% FBI chip". */
+static int line_cands(Cand *c, int *n, const char **why)
+{
+    int l, b, v = -1, multi = 0, inter = lines_interfere(&v);
+    *n = 0;
+    if (!R.wpath.ran || R.wp_class != WPC_MEMSIDE_DRAM || rp_readpath()) return 0;
+    if (R.fbfull.ran && !R.fbfull.pass && R.fbaddr.ran && R.fbaddr.pass && R.fbdata.ran && R.fbdata.pass) return 0;
+    if (inter && (R.ia_p[v] >> 4) != (R.ia_v[v] >> 4)) return 0;
+    if (!inter && fb_part_of_chip(&l, &b)) return 0;
+    *why = "the error stays on the same memory bit whatever AD line carries it,\n"
+          "  and FBI-drawn data fails in the same chip(s)";
+    {
+        for (b = 0; b < 16; b++) {
+            int k = 0;
+            for (l = 0; l < 4; l++) k += ((R.gb_chip[l] | R.ff_chip[l] | R.wp_pos[0][l]) >> b) & 1;
+            if (k > 1) multi = 1;
+        }
+        if ((g_replaced & RP_FBDRAM) && R.rpath.ran && R.rp_class == RPC_MEM_READ) {
+            *why = "the memory-side fault is unchanged after new DRAMs, and the stored\n"
+                  "  value is right but misread (4c)";
+            candk(c, n, K_FBI, 50, "FBI chip: its memory data input for those bits (inside)");
+            candk(c, n, K_FBIJ, 25, "Solder joints of those FBI pins (and their neighbours)");
+            candk(c, n, K_LEAK, 15, "Leak between that line and its partner line (residue under\n"
+                 "        the FBI, between the pins or vias)");
+            candk(c, n, K_DRAMJ, 10, "Joints of the new DRAMs on those pins");
+            candk(c, n, K_TRACE, 5, "DQ traces / vias (continuity alone does not rule out a leak)");
+            candk(c, n, K_PWR, 5, "FBI power / ground pins or decoupling near those I/O pins");
+        } else if ((g_replaced & RP_FBDRAM) && R.rpath.ran && R.rp_class == RPC_MEM_STORED) {
+            *why = "the memory-side fault is unchanged after new DRAMs, and the wrong\n"
+                  "  value is stored (4c: same in every read)";
+            candk(c, n, K_FBI, 45, "FBI chip: its memory data output for those bits (inside)");
+            candk(c, n, K_FBIJ, 25, "Solder joints of those FBI pins (and their neighbours)");
+            candk(c, n, K_LEAK, 20, "Leak between that line and its partner line (residue under\n"
+                 "        the FBI, between the pins or vias)");
+            candk(c, n, K_DRAMJ, 10, "Joints of the new DRAMs on those pins");
+            candk(c, n, K_TRACE, 5, "DQ traces / vias (continuity alone does not rule out a leak)");
+            candk(c, n, K_PWR, 5, "FBI power / ground pins or decoupling near those I/O pins");
+        } else if (g_replaced & RP_FBDRAM) {
+            *why = "the memory-side fault is unchanged after the DRAMs were replaced\n"
+                  "  (MOJO2.CFG), FBI-drawn data fails too";
+            candk(c, n, K_FBI, 40, "FBI chip: its memory data pins / I/O for those bits (inside)");
+            candk(c, n, K_FBIJ, 25, "Solder joints of those FBI pins (and their neighbours)");
+            candk(c, n, K_LEAK, 20, "Leak between that line and its partner line (residue under\n"
+                 "        the FBI, between the pins or vias)");
+            candk(c, n, K_DRAMJ, 10, "Joints of the new DRAMs on those pins");
+            candk(c, n, K_TRACE, 5, "DQ traces / vias (continuity alone does not rule out a leak)");
+            candk(c, n, K_PWR, 5, "FBI power / ground pins or decoupling near those I/O pins");
+        } else if (fb_line_open(&v)) {
+            *why = "a data line of the frame buffer carries no data at all: what is read\n"
+                  "  does not depend on what was written. An open line or a dead pin";
+            candk(c, n, K_TRACE, 30, "Open line: broken trace, via or resistor array between FBI + DRAM");
+            candk(c, n, K_DRAMJ, 30, "Open solder joint on the DRAM or FBI pin of that line");
+            candk(c, n, K_DRAM, 20, "The DRAM chip: its pin for that line is dead");
+            candk(c, n, K_FBI, 20, "FBI chip: its pin for that line is dead (docs/REPAIRS.md)");
+        } else if (multi) {
+            *why = "the error stays on the same memory bit whatever AD line carries it,\n"
+                  "  FBI-drawn data fails too, and the same bit fails on more than one chip";
+            candk(c, n, K_DRAMJ, 35, "Solder joints on the DRAM pins of those lines (corrosion often\n"
+                 "        hits the same area of several chips)");
+            candk(c, n, K_DRAM, 25, "The DRAM chips themselves");
+            candk(c, n, K_TRACE, 25, "DQ traces / vias between FBI and DRAMs");
+            candk(c, n, K_FBI, 15, "FBI memory interface (one chip drives all those lines)");
+        } else {
+            candk(c, n, K_TRACE, 35, "DQ line between FBI and DRAM: trace, via, leak to a neighbour");
+            candk(c, n, K_DRAMJ, 30, "Solder joint on the DRAM or FBI pin of that line");
+            candk(c, n, K_DRAM, 25, "The DRAM chip itself");
+            /* 2.17: 5 -> 10. The one repaired card with this pattern (Monster
+               3D: one line of one chip) had a bad FBI. */
+            candk(c, n, K_FBI, 10, "FBI memory interface (one pin of it)");
+        }
+        rank_adjust(c, *n);
+    }
+    return *n;
+}
+
+/* 2.18: the candidates when whole chips (or one byte of a chip) never answer or
+   alias: a select or address line. Which chips fail tells which line. Pin
+   numbers: FBI pinout and SOJ-40 pinout. That each chip has its own CAS and each
+   pair its own RAS and address lines was measured on the reference board. */
+static int select_cands(Cand *c, int *n, const char **why)
+{
+    int m, l, kind = fb_select_fault(&m), pair = m == 0x3 || m == 0xC;
+    static char w[200];
+    *n = 0;
+    if (!kind || rp_readpath()) return 0;
+    for (l = 0; l < 3 && !((m >> l) & 1); l++) ;
+    if (kind == SEL_ADDR && pair) {
+        sprintf(w, "only cells in %s and %s hold other cells' data: these two\n"
+                "  share their address lines", fb_name(l), fb_name(l + 1));
+        candk(c, n, K_TRACE, 45, "Address line of that pair: joint at the FBI (pins %s), trace, via",
+              l ? "113-122" : "103-111");
+        candk(c, n, K_TRACE, 25, "A resistor array in these address lines");
+        candk(c, n, K_FBI, 15, "FBI chip: one of these address outputs");
+        candk(c, n, K_DRAM, 15, "One of the two DRAMs shorts the address line");
+    } else if (kind == SEL_ADDR) {
+        sprintf(w, "only cells in %s hold other cells' data, the chip that shares its\n"
+                "  address lines (%s) is fine", fb_name(l), fb_name(l ^ 1));
+        candk(c, n, K_DRAMJ, 65, "Open address pin on %s: pins 16-19, 22-26", fbchip(l));
+        candk(c, n, K_DRAM, 25, "The DRAM chip itself (%s)", fbchip(l));
+        candk(c, n, K_TRACE, 10, "Trace of one address line between %s and %s", fbchip(l ^ 1), fbchip(l));
+    } else if (kind == SEL_LOW || kind == SEL_HIGH) {
+        int lo = kind == SEL_LOW;
+        sprintf(w, "bits %s of %s never answer, its other byte works:\n"
+                "  the FBI drives both byte selects of a chip with one pin", lo ? "0-7" : "8-15", fb_name(l));
+        candk(c, n, K_DRAMJ, 60, "Open joint on %s pin %d (%s)", fbchip(l), lo ? 29 : 28, lo ? "LCAS" : "UCAS");
+        candk(c, n, K_DRAM, 30, "The DRAM chip itself (%s)", fbchip(l));
+        candk(c, n, K_TRACE, 10, "Trace to that pin");
+    } else if (pair) {
+        sprintf(w, "%s and %s never answer, and these two\n  share RAS and the address lines",
+                fb_name(l), fb_name(l + 1));
+        candk(c, n, K_TRACE, 45, "RAS line of that pair: FBI pin %d to pin 14 of both chips", fb_ras_fbi_pin(l));
+        candk(c, n, K_TRACE, 20, "+5 V or GND of both chips");
+        candk(c, n, K_FBI, 20, "FBI chip: its RAS output (pin %d)", fb_ras_fbi_pin(l));
+        candk(c, n, K_DRAM, 15, "One of the two DRAMs holds RAS or an address line");
+    } else {
+        sprintf(w, "%s never answers, the other three chips are fine", fb_name(l));
+        candk(c, n, K_DRAMJ, 35, "Open joint on %s: pins 28+29 (CAS), 14 (RAS), 27 (OE), +5 V, GND", fbchip(l));
+        candk(c, n, K_TRACE, 25, "Its CAS line: FBI pin %d to its pins 28+29, resistor array", fb_cas_fbi_pin(l));
+        candk(c, n, K_DRAM, 25, "The DRAM chip itself (%s)", fbchip(l));
+        candk(c, n, K_FBI, 15, "FBI chip: its CAS output (pin %d)", fb_cas_fbi_pin(l));
+    }
+    *why = w;
+    rank_adjust(c, *n);
+    return *n;
+}
+
+static void select_text(int kind, int m)
+{
+    int l, pair = m == 0x3 || m == 0xC;
+    for (l = 0; l < 3 && !((m >> l) & 1); l++) ;
+    out("     It is a select or address line, or the chip's supply, not a data line.\n");
+    if (kind == SEL_ADDR || pair)
+        out("     Card OUT, ohms: each of pins 16-19 and 22-26 (address) and pin 14 (RAS) of\n"
+            "     %s against the same pin of %s. These lines are shared:\n"
+            "     near 0 ohm is good, an open one is the fault.\n", fbchip(l), fbchip(l ^ 1));
+    if (kind == SEL_LOW || kind == SEL_HIGH)
+        out("     Card OUT, ohms: pin 28 against pin 29 of %s. Near 0 ohm is good; open =\n"
+            "     the joint of pin %d.\n", fbchip(l), kind == SEL_LOW ? 29 : 28);
+    if (kind == SEL_DEAD)
+        out("     Card OUT, ohms: pin 27 (OE) and pin 13 (WE) of %s against the same pin of\n"
+            "     another frame buffer DRAM (shared by all four, near 0 ohm is good)%s.\n"
+            "     Then +5 V (pins 1, 6, 20) and GND (pins 21, 35, 40) of that chip.\n", fbchip(l),
+            pair ? "" : ", pin 28\n     against pin 29 (joined, near 0 ohm)");
+    if (!card_traced())
+        out("     (Which pins are joined was measured on the 3Dfx reference board. This card\n"
+            "     may differ: compare with the other frame buffer DRAMs.)\n");
+}
+
+/* the same as shares (0..1) of the parts, for the health estimate */
+int fb_line_shares(double *fbi, double *bus, double *dram)
+{
+    Cand c[8];
+    const char *why;
+    int i, n;
+    *fbi = *bus = *dram = 0;
+    if (!select_cands(c, &n, &why) && !line_cands(c, &n, &why)) return 0;
+    for (i = 0; i < n; i++) {
+        double s = c[i].pct / 100.0;
+        if (c[i].kind == K_FBI) *fbi += s;
+        else if (c[i].kind == K_DRAM) *dram += s;
+        else if (c[i].kind != K_PWR) *bus += s;
+    }
+    return 1;
+}
+
 static void ranked(int inter, int onechip)
 {
     Cand c[8];
@@ -336,7 +566,9 @@ static void ranked(int inter, int onechip)
     hr("MOST LIKELY CAUSE  (estimate from the error pattern)");
     g_adj[0] = 0;
     for (i = 0; i < R.ia_n; i++) if (R.ia_p[i] >= 0) { v = i; break; }
-    if (rp_readpath()) {
+    if (select_cands(c, &n, &why)) {
+        ;
+    } else if (rp_readpath()) {
         why = "the data in memory is right and the error follows the PCI AD line on\n"
               "  the READ (4c read swap)";
         if (R.pcibus.ran && R.pcibus.pass) {
@@ -401,65 +633,8 @@ static void ranked(int inter, int onechip)
         cand(c, &n, 75, "Bad cells inside that DRAM chip (%s): replace it", fbchip(l));
         cand(c, &n, 15, "Its address / RAS / CAS pins (joint, trace)");
         cand(c, &n, 10, "Its supply or decoupling");
-    } else if (R.wpath.ran && R.wp_class == WPC_MEMSIDE_DRAM &&
-               !(inter && v >= 0 && (R.ia_p[v] >> 4) != (R.ia_v[v] >> 4))) {
-        why = "the error stays on the same memory bit whatever AD line carries it,\n"
-              "  and FBI-drawn data fails in the same chip(s)";
-        {
-            int l, b, multi = 0;
-            for (b = 0; b < 16; b++) {
-                int k = 0;
-                for (l = 0; l < 4; l++) k += ((R.gb_chip[l] | R.ff_chip[l] | R.wp_pos[0][l]) >> b) & 1;
-                if (k > 1) multi = 1;
-            }
-            if ((g_replaced & RP_FBDRAM) && R.rpath.ran && R.rp_class == RPC_MEM_READ) {
-                why = "the memory-side fault is unchanged after new DRAMs, and the stored\n"
-                      "  value is right but misread (4c)";
-                candk(c, &n, K_FBI, 50, "FBI chip: its memory data input for those bits (inside)");
-                candk(c, &n, K_FBIJ, 25, "Solder joints of those FBI pins (and their neighbours)");
-                candk(c, &n, K_LEAK, 15, "Leak between that line and its partner line (residue under\n"
-                     "        the FBI, between the pins or vias)");
-                candk(c, &n, K_DRAMJ, 10, "Joints of the new DRAMs on those pins");
-                candk(c, &n, K_TRACE, 5, "DQ traces / vias (continuity alone does not rule out a leak)");
-                candk(c, &n, K_PWR, 5, "FBI power / ground pins or decoupling near those I/O pins");
-            } else if ((g_replaced & RP_FBDRAM) && R.rpath.ran && R.rp_class == RPC_MEM_STORED) {
-                why = "the memory-side fault is unchanged after new DRAMs, and the wrong\n"
-                      "  value is stored (4c: same in every read)";
-                candk(c, &n, K_FBI, 45, "FBI chip: its memory data output for those bits (inside)");
-                candk(c, &n, K_FBIJ, 25, "Solder joints of those FBI pins (and their neighbours)");
-                candk(c, &n, K_LEAK, 20, "Leak between that line and its partner line (residue under\n"
-                     "        the FBI, between the pins or vias)");
-                candk(c, &n, K_DRAMJ, 10, "Joints of the new DRAMs on those pins");
-                candk(c, &n, K_TRACE, 5, "DQ traces / vias (continuity alone does not rule out a leak)");
-                candk(c, &n, K_PWR, 5, "FBI power / ground pins or decoupling near those I/O pins");
-            } else if (g_replaced & RP_FBDRAM) {
-                why = "the memory-side fault is unchanged after the DRAMs were replaced\n"
-                      "  (MOJO2.CFG), FBI-drawn data fails too";
-                candk(c, &n, K_FBI, 40, "FBI chip: its memory data pins / I/O for those bits (inside)");
-                candk(c, &n, K_FBIJ, 25, "Solder joints of those FBI pins (and their neighbours)");
-                candk(c, &n, K_LEAK, 20, "Leak between that line and its partner line (residue under\n"
-                     "        the FBI, between the pins or vias)");
-                candk(c, &n, K_DRAMJ, 10, "Joints of the new DRAMs on those pins");
-                candk(c, &n, K_TRACE, 5, "DQ traces / vias (continuity alone does not rule out a leak)");
-                candk(c, &n, K_PWR, 5, "FBI power / ground pins or decoupling near those I/O pins");
-            } else if (multi) {
-                why = "the error stays on the same memory bit whatever AD line carries it,\n"
-                      "  FBI-drawn data fails too, and the same bit fails on more than one chip";
-                candk(c, &n, K_DRAMJ, 35, "Solder joints on the DRAM pins of those lines (corrosion often\n"
-                     "        hits the same area of several chips)");
-                candk(c, &n, K_DRAM, 25, "The DRAM chips themselves");
-                candk(c, &n, K_TRACE, 25, "DQ traces / vias between FBI and DRAMs");
-                candk(c, &n, K_FBI, 15, "FBI memory interface (one chip drives all those lines)");
-            } else {
-                candk(c, &n, K_TRACE, 35, "DQ line between FBI and DRAM: trace, via, leak to a neighbour");
-                candk(c, &n, K_DRAMJ, 30, "Solder joint on the DRAM or FBI pin of that line");
-                candk(c, &n, K_DRAM, 25, "The DRAM chip itself");
-                /* 2.17: 5 -> 10. The one repaired card with this pattern (Monster
-                   3D: one line of one chip) had a bad FBI. */
-                candk(c, &n, K_FBI, 10, "FBI memory interface (one pin of it)");
-            }
-            rank_adjust(c, n);
-        }
+    } else if (line_cands(c, &n, &why)) {
+        ;
     } else if (g_ramp) {
         why = "FBI-written words fail only when their two chips hold different values";
         cand(c, &n, 45, "Leak between the failing DQ lines (or to a neighbour) on the\n"
@@ -566,10 +741,12 @@ static void ranked(int inter, int onechip)
     g_rkn = 0;
     for (i = 0; i < n && i < 2; i++) { squeeze(g_rk[i], c[i].txt, 68); g_rkp[i] = c[i].pct; g_rkn++; }
     if (!n) {
-        if (!tests_failed() && !test_names(1))
-            g_rk_none = "Nothing found: the card passes every test MOJO2 can run.";
-        else if (R.hung && !tests_failed())
+        if (R.hung && !tests_failed())
             g_rk_none = "No ranking: the card hung before the tests were complete.";
+        else if (R.warm_fb | R.warm_tex | R.warm_pic)
+            g_rk_none = "No ranking: the tests pass, only the warm-up test finds errors.";
+        else if (!tests_failed() && !test_names(1))
+            g_rk_none = "Nothing found: the card passes every test MOJO2 can run.";
         else if (!tests_failed())
             g_rk_none = "No ranking: nothing has failed so far.";
         else
@@ -577,17 +754,19 @@ static void ranked(int inter, int onechip)
         out("  %s\n", g_rk_none);
     } else {
         out("  Because %s:\n", why);
-        if (g_adj[0]) out("  (weighed with:\n   %s)\n", g_adj + 2);
+        if (g_adj[0]) { out("  Weighed with:\n"); wrapout(g_adj + 2, 3, 74, 4); }
         for (i = 0; i < n; i++) outa(i == 0 ? A_WARN : A_NORM, "   %3d%%  %s\n", c[i].pct, c[i].txt);
     }
     /* most likely OK */
     {
         const char *it[12];
         static char fbok[60];
+        double sf, sb, sd;
         int ni = 0, col;
         if (R.pci.pass && R.pcibus.ran && R.pcibus.pass) it[ni++] = "PCI interface";
         if (R.dacbus.ran && R.dacbus.pass) it[ni++] = "RAMDAC bus";
-        if (R.fbirender.ran && R.fbi_wrong == 0) it[ni++] = inside_fbi() ? "FBI rendering core" : "FBI core";
+        fb_line_shares(&sf, &sb, &sd);
+        if (R.fbirender.ran && R.fbi_wrong == 0 && sf < 0.15) it[ni++] = inside_fbi() ? "FBI rendering core" : "FBI core";
         if (inside_fbi()) it[ni++] = "PCI fingers + traces";
         if (R.tmuresp.ran && R.tmuresp.pass && R.tmucfg.ran && R.tmucfg.pass) it[ni++] = "TMU";
         if (R.texaddr.ran && (R.texaddr.pass || tex_explained_by_fb())) it[ni++] = "texture memory";
@@ -622,7 +801,7 @@ static void ranked(int inter, int onechip)
 
 void verdict(void)
 {
-    int n = 0, fbad = 0, common = 0, onechip = 0, inter = 0;
+    int n = 0, fbad = 0, common = 0, onechip = 0, inter = 0, sel = 0, selm = 0;
     FxU16 m[4];
     int l, chip;
 
@@ -652,6 +831,12 @@ void verdict(void)
     out("  timeouts: pipeline %lu, 3dfx idle loops %lu, delay scans %lu (expected)\n",
         g_timeouts, (unsigned long)sst1HangCount, R.scan_timeouts);
 
+    /* CPU-written data fails, FBI-drawn data / slower PCI writes do not */
+    g_pciw = R.pt_ran && R.pt_e0 > 100 && R.pt_e1 * 5 < R.pt_e0;
+    /* not with aliasing: cells that share data fail for CPU data and read back
+       clean for FBI-drawn stripes (the same in every row) all by themselves */
+    g_pcic = !g_pciw && R.pt_ran && R.pt_e0 > 100 && R.pt_erd == 0 && !pt_ramp_major() &&
+             !fbi_drawn_fails_4b() && !fb_aliasing();
     health_report();
 
     hr("DIAGNOSIS");
@@ -761,12 +946,6 @@ void verdict(void)
           "     DAC registers were walked (address + pixel mask); the masks are the\n"
           "     bits wrong in both, i.e. on the lines, not one odd register.\n");
 
-    /* CPU-written data fails, FBI-drawn data / slower PCI writes do not */
-    g_pciw = R.pt_ran && R.pt_e0 > 100 && R.pt_e1 * 5 < R.pt_e0;
-    /* not with aliasing: cells that share data fail for CPU data and read back
-       clean for FBI-drawn stripes (the same in every row) all by themselves */
-    g_pcic = !g_pciw && R.pt_ran && R.pt_e0 > 100 && R.pt_erd == 0 && !pt_ramp_major() &&
-             !fbi_drawn_fails_4b() && !fb_aliasing();
     if (rp_readpath()) {
         int v, i;
         char lst[80];
@@ -798,7 +977,25 @@ void verdict(void)
             out("     3b also fails: measure that AD line (finger %s -> FBI) first.\n", pci_pin(i));
         common = 1;
     }
-    if (fbi_drawn_fails_4b() && R.wp_class == WPC_MEMSIDE_DRAM && !rp_readpath()) {
+    sel = rp_readpath() ? SEL_NONE : fb_select_fault(&selm);
+    if (sel) {
+        int l, k = 0;
+        char nm[40];
+        nm[0] = 0;
+        for (l = 0; l < 4; l++) if ((selm >> l) & 1) sprintf(nm + strlen(nm), "%s%s", k++ ? " + " : "", fb_name(l));
+        if (sel == SEL_ADDR)
+            D("Frame buffer address fault only in %s:\n"
+              "     cells there hold the data of other cells, the other chips are fine.\n", nm);
+        else if (sel == SEL_DEAD)
+            D("Frame buffer DRAM %s never answer%s:\n"
+              "     every bit of every cell is wrong, the other chips are fine.\n", nm, k > 1 ? "" : "s");
+        else
+            D("Frame buffer DRAM %s: bits %s never answer,\n     the other byte is fine.\n",
+              nm, sel == SEL_LOW ? "0-7" : "8-15");
+        select_text(sel, selm);
+        common = 1;
+    }
+    if (!sel && fbi_drawn_fails_4b() && R.wp_class == WPC_MEMSIDE_DRAM && !rp_readpath()) {
         int l, b, shown = 0;
         FxU16 m[4];
         char nm[80];
@@ -826,6 +1023,15 @@ void verdict(void)
                     }
                     shown++;
                 }
+        for (l = 0; l < R.ia_n; l++)
+            if (R.ia_line[l] == LINE_OPEN) {
+                out("     FB-%c bit %d carries NO DATA: it reads 1 in %.0f%% of the cases, whatever was\n"
+                    "     written. So it is open somewhere (joint, trace, via, resistor array) or\n"
+                    "     a pin of the FBI or the DRAM is dead - not a leak to another line.\n",
+                    'A' + (R.ia_v[l] >> 4), R.ia_v[l] & 15, R.ia_r0[l] * 100);
+                strcat(g_dsum[g_dn - 1], ". It carries NO DATA: open line or dead pin");
+                break;
+            }
         {   /* partner lines from the line interaction: where a leak could be */
             int v, np = 0;
             for (v = 0; v < R.ia_n; v++)
@@ -862,7 +1068,8 @@ void verdict(void)
             "     with this pattern it was the FBI (docs/REPAIRS.md).\n");
         common = 1;
     }
-    if (R.rpath.ran && !rp_readpath() && R.rp_nv &&
+    if (sel) ;
+    else if (R.rpath.ran && !rp_readpath() && R.rp_nv &&
         (R.rp_class == RPC_MEM_READ || R.rp_class == RPC_MEM_STORED || R.rp_class == RPC_MEM_MIXED) &&
         R.wpath.ran && R.wp_class != WPC_MEMSIDE_DRAM && R.wp_class != WPC_MEMSIDE_FBI &&
         R.wp_class != WPC_NONE && R.wp_class != WPC_UNCLEAR) {
@@ -893,7 +1100,7 @@ void verdict(void)
         if (g_replaced & RP_FBDRAM)
             out("     The DRAMs are new (MOJO2.CFG): the FBI side of those lines is left.\n");
     }
-    if (R.rpath.ran && R.rv_n) {
+    if (!sel && R.rpath.ran && R.rv_n) {
         static const char *kd[] = { "", "is DETERMINISTIC: the same values fail every time\n"
                                         "     (decided by the data, nothing random)",
             "is decided by the data AND by the pixels around it",
@@ -908,7 +1115,9 @@ void verdict(void)
           "     (%.0f%% of 0s, %.0f%% of 1s - %s). The result\n"
           "     %s.\n",
           'A' + (R.rv_vb[k] >> 4), R.rv_vb[k] & 15, R.rv_fail[k], p0, p1,
-          p1 >= 97 && p0 <= 3 ? "STUCK LOW" : p0 >= 97 && p1 <= 3 ? "STUCK HIGH" : "not stuck high or low",
+          p1 >= 97 && p0 <= 3 ? (R.rv_ctx[k] < 0.9 ? "always 0 if the other chip is 0000" : "STUCK LOW") :
+          p0 >= 97 && p1 <= 3 ? (R.rv_ctx[k] < 0.9 ? "always 1 if the other chip is 0000" : "STUCK HIGH") :
+          "not stuck high or low",
           kd[R.rv_kind[k] < 7 ? R.rv_kind[k] : 5]);
         if (R.rv_pdiff[k] >= 0.95) {
             char more[200];     /* the longest text below is 173 characters */
@@ -932,7 +1141,7 @@ void verdict(void)
     }
     {   /* 2.6: the same failure signature on two separate chips */
         int k1, k2;
-        if (R.rpath.ran && !rp_readpath() && rv_same_signature(&k1, &k2)) {
+        if (!sel && R.rpath.ran && !rp_readpath() && rv_same_signature(&k1, &k2)) {
             int fp1 = fb_fbi_pin(R.rv_vb[k1] >> 4, R.rv_vb[k1] & 15);
             int fp2 = fb_fbi_pin(R.rv_vb[k2] >> 4, R.rv_vb[k2] & 15);
             D("Same failure in two separate DRAMs: %s and %s, bit %d.\n"
@@ -955,7 +1164,7 @@ void verdict(void)
         }
     }
     g_ramp = 0;
-    if (R.pt_ran && R.pt_e0 > 100 && pt_ramp_major() && !g_pciw && !common) {
+    if (!sel && R.pt_ran && R.pt_e0 > 100 && pt_ramp_major() && !g_pciw && !common) {
         D("The FBI's OWN writes fail as well (%lu errors in Gouraud ramps, where\n"
           "     the two chips of a memory word hold different values), while fills\n"
           "     and stripes (both equal) are clean and an extra PCI wait state\n"
@@ -971,7 +1180,8 @@ void verdict(void)
     }
     g_adlist[0] = 0; g_ad0 = -1;
     pci_pair();
-    if (g_pcic && g_pa >= 0) {
+    if (sel) ;
+    else if (g_pcic && g_pa >= 0) {
         common = 1;
         D("CPU-written pixels fail (%lu of %lu), FBI-drawn ones are (almost)\n"
           "     clean. In the CPU data, bit %d of the %s pixel takes the value of\n"
@@ -1048,7 +1258,7 @@ void verdict(void)
     /* a failing bit that depends on another data line = two lines interfere */
     {
         int v, pcibad = (R.pcibus.ran && !R.pcibus.pass && R.pci_ka >= 0) || g_pciw || g_pcic ||
-                        rp_readpath();
+                        rp_readpath() || sel;
         for (v = 0; v < R.ia_n && !pcibad; v++)
             if (R.ia_p[v] >= 0) {
                 int a = R.ia_v[v] >> 4, b = R.ia_v[v] & 15, c = R.ia_p[v] >> 4, d = R.ia_p[v] & 15;
@@ -1131,7 +1341,7 @@ void verdict(void)
     }
 
     /* 2.7: nearly every bit of every chip wrong = the whole memory bus */
-    if (R.wpath.ran && R.wp_class == WPC_WHOLEBUS) {
+    if (!sel && R.wpath.ran && R.wp_class == WPC_WHOLEBUS) {
         int v, up = 0, dn = 0;
         for (v = 0; v < R.ia_n; v++) {
             if (R.ia_r0[v] > 5 * R.ia_r1[v] + 0.02) up++;
@@ -1210,8 +1420,8 @@ void verdict(void)
     /* TMU */
     if (R.tmuresp.ran && !R.tmuresp.pass) {
         D("The TMU does not deliver pixels to the FBI (%d timeouts, %d pixels\n"
-          "     untouched). Check in this order: TMU clock pin 186 (16 MHz while MOJO2 runs,\n"
-          "     scope menu 'clock idle'), TMU reset pin 208, all TMU VCC pins\n"
+          "     untouched). Check in this order: TMU clock pin 186 (16 MHz while MOJO2\n"
+          "     runs, scope menu 'clock idle'), TMU reset pin 208, all TMU VCC pins\n"
           "     (15 27 31 43 58 73 78 96 109 116 128 140 143 153 163 173 183 187 203)\n"
           "     and GND, then the FT bus (FBI -> TMU commands) and the TF FIFO\n"
           "     handshake lines.\n",
@@ -1332,15 +1542,15 @@ void verdict(void)
     if ((common || tex_explained_by_fb()) &&
         ((R.texdata.ran && !R.texdata.pass) || (R.tmuconst.ran && !R.tmuconst.pass)))
         D("The texture / TMU failures show the SAME bits in the same places as the\n"
-          "     frame buffer: one common cause (%s). %s\n", rp_readpath()
+          "     frame buffer: one common cause (%s).\n     %s\n", rp_readpath()
               ? "the LFB read path: the TMU output\n"
                 "     is read back through it"
-              : "the CPU write path, or the frame buffer the\n"
-                "     TMU output is read back through",
+              : "the CPU write path, or the\n"
+                "     frame buffer the TMU output is read back through",
           R.texgood.ran && R.texgood.pass
-              ? "Read back through the good frame\n"
-                "     buffer bits only (x=0 and x=1), all texture memory is clean."
-              : "TMU and texture memory are not\n     proven faulty.");
+              ? "Read back through the good frame buffer bits only, all texture\n"
+                "     memory is clean."
+              : "TMU and texture memory are not proven faulty.");
     if (R.texgood.ran && !R.texgood.pass)
         D("Texture memory is wrong even where it is read back through GOOD frame\n"
           "     buffer bits (%lu texels; bits per texture bank %04x %04x %04x %04x): a\n"
@@ -1380,6 +1590,14 @@ void verdict(void)
               "     decoupling capacitors, clock signal quality, cracked or corroded\n"
               "     joints. Try freeze spray / hot air on suspects with menu 8.\n", fl);
     }
+    if (R.warm_s && (R.warm_fb | R.warm_tex | R.warm_pic))
+        D("Warm-up test: the first error came after %ld:%02ld minutes, in %ld:%02ld\n"
+          "     minutes %lu frame buffer pixels, %lu texels and %lu pictures were wrong.\n%s",
+          R.warm_first / 60, R.warm_first % 60, R.warm_s / 60, R.warm_s % 60, R.warm_fb, R.warm_tex, R.warm_pic,
+          tests_failed() ? "" :
+          "     The tests before it passed: a fault that needs time or heat. Start the\n"
+          "     live monitor (S -> 9) on the warm card and cool one chip after the other:\n"
+          "     the errors stop when the right one is cold.\n");
     if (!n && tests_failed())
         D("Some tests failed, but not in a pattern MOJO2 knows: see SUMMARY and the\n"
           "     sections of those tests.\n");
@@ -1417,6 +1635,8 @@ static const Test g_tests[] = {
 };
 #define NTESTS ((int)(sizeof(g_tests) / sizeof(g_tests[0])))
 
+static void after_test(void);
+static void warm_up(void) { live_monitor(7, opt.warm * 60L); }
 static void hung_report(int kind, const char *sec, const char *name)
 {
     g_scan = 0;
@@ -1471,6 +1691,42 @@ static void revive(void)
 static Results g_r0;
 static void revive(void);
 
+/* 2.18: menus V and S run inside the same guard as the tests. A card that
+   stops answering in a test picture or a loop froze the PC up to 2.17. */
+static void guarded_menu(void (*menu)(void), const char *sec, const char *name)
+{
+    static Results before;
+    int kind;
+    before = R;
+    g_scan = g_step = 0;
+    g_need_tmu = 1;
+    g_waited = 0;
+    if (opt.sim == SIM_HANG && !g_simhang && !strcmp(sec, g_simsec)) g_simhang = 1;
+    kind = setjmp(g_guard_jmp);
+    if (!kind) {
+        g_guard = g_menuloop = 1;
+        menu();
+        con_showcursor(1);
+        g_guard = g_menuloop = 0;
+        return;
+    }
+    R = before;
+    g_menuloop = 0;
+    con_showcursor(1);
+    spk(0);
+    if (g_video_on) { sst1InitVgaPassCtrl(sstbase, 1); g_video_on = 0; }
+    con_cls(A_NORM);
+    res(0, "THE CARD STOPPED ANSWERING in %s:\n         ", name);
+    print_status(g_last_status);
+    out(kind == HANG_DEAD ? "         It stays busy, also after a reset. Switch the PC off and on before the\n"
+                            "         next run.\n"
+                          : "         A reset brings it back, but it hangs again and again.\n");
+    if (opt.warm) { R.hung = kind; R.hung_sec = "W"; R.hung_name = name; R.hung_stat = g_last_status; }
+    if (opt.hold || opt.warm) return;
+    out("         The results of the tests before are still good (menu R).\n");
+    after_test();
+}
+
 void run_all(void)
 {
     clock_t t0 = clock();
@@ -1482,9 +1738,11 @@ void run_all(void)
     revive();
     if (g_dead) { R.hung = HANG_DEAD; R.hung_sec = "2"; R.hung_name = "init"; R.hung_stat = rdstat(); }
     for (i = 0; i < NTESTS; i++) run_test(&g_tests[i]);
+    if (opt.warm && R.init.pass && !g_dead) guarded_menu(warm_up, "W", "the warm-up test");
     t_pci_after();
     verdict();
     result_page((long)((clock() - t0) / CLOCKS_PER_SEC));
+    result_file((long)((clock() - t0) / CLOCKS_PER_SEC));
 }
 
 /* ===================================================================== */
@@ -1523,7 +1781,10 @@ static unsigned char sh_ok[VH][VW];
 
 static void vpix(int x, int y, FxU16 c)
 {
-    if (x >= 0 && x < VW && y >= 0 && y < VH) { LFB16(x, y) = c; sh_px[y][x] = c; sh_ok[y][x] = 1; }
+    if (x >= 0 && x < VW && y >= 0 && y < VH) {
+        static int n = 0;
+        if (!(++n & 31)) { g_fifo_stuck = 0; fifo_wait(40); }     /* see loop_room() in hw.c */
+        LFB16(x, y) = c; sh_px[y][x] = c; sh_ok[y][x] = 1; }
 }
 
 /* two pixels x, x+1 (x even) in one 32-bit write */
@@ -2007,16 +2268,18 @@ void scope_menu(void)
             "  C  FB chip level       - one frame buffer chip all 1s, the rest 0: multimeter\n"
             "  6  Clock idle          - just hold the clock (measure TMU pin 186)\n"
             "  7  Set clock 16 MHz    8  Set clock 50 MHz\n"
-            "  9  LIVE frame buffer error monitor (beeps on errors: heat/cool/press)\n"
-            "  0  Single-bit toggle: one data line of one frame buffer chip only\n"
+            "  9  LIVE MONITOR: frame buffer, texture memory, drawing (beeps on errors)\n"
+            "  0  Single-bit toggle: one data line of one frame buffer chip only (scope)\n"
+            "  H  HOLD ONE LINE high or low: what a multimeter should read, and where\n"
             "  L  Store which chip is FB-A .. FB-D (unknown cards), saved in MOJO2.CFG\n"
             "  ESC  back\n");
         k = wait_key();
         if (k == 27) return;
         if (!R.init.pass) continue;
-        if (k == '7') { set_grxclk(16, 8, 15); continue; }
-        if (k == '8') { set_grxclk(50, 5, 5); continue; }
-        if (k == '9') { live_monitor(); continue; }
+        if (k == '7') { go_clock(16); continue; }
+        if (k == '8') { go_clock(50); continue; }
+        if (k == '9') { live_monitor(7, 0); continue; }
+        if (k == 'h' || k == 'H') { hold_menu(); continue; }
         if (k == 'l' || k == 'L') {
             int l2;
             out("\n  Physical position (1-9) of the frame buffer chips FB-A .. FB-D,\n"
@@ -2234,6 +2497,7 @@ static int parse_sim(const char *s)
         { "chipbridge", SIM_CHIPBRIDGE, 3, { 1, 1, 15 } }, { "pciwr", SIM_PCIWR, 1, { 31 } },
         { "fbiwr", SIM_FBIWR, 3, { 31, 31, 2 } }, { "rdpath", SIM_RDPATH, 2, { 31, 31 } },
         { "dqleak", SIM_DQLEAK, 3, { 15, 15, 15 } }, { "dqdet", SIM_DQDET, 3, { 15, 15, 15 } },
+        { "fbopen", SIM_FBOPEN, 2, { 3, 15 } }, { "fbsel", SIM_FBSEL, 2, { 15, 3 } },
         { "hang", SIM_HANG, 1, { 10 } } };
     int v[3] = { 0, 0, 0 }, i, n = 0, len = (int)strcspn(s, ":");
     const char *p = s + len;
@@ -2243,6 +2507,11 @@ static int parse_sim(const char *s)
     if (t[i].id == SIM_HANG) {                  /* a section name: 4, 4b ... 10 */
         int k;
         if (*p != ':') return 0;
+        if (!stricmp(p + 1, "V") || !stricmp(p + 1, "S")) {       /* the menus */
+            strcpy(g_simsec, stricmp(p + 1, "V") ? "S" : "V");
+            opt.sim = SIM_HANG; opt.simA = 0;
+            return 1;
+        }
         for (k = 0; k < NTESTS && stricmp(g_tests[k].sec, p + 1); k++) ;
         if (k == NTESTS || atoi(p + 1) < 4) return 0;
         strcpy(g_simsec, g_tests[k].sec);
@@ -2270,17 +2539,23 @@ static void usage(void)
            "  /LONG        4 memory passes instead of 2\n"
            "  /V           verbose (every pattern)\n"
            "  /NOBANK      4 MB frame buffer: test with DRAM banking off (as 2.6 did)\n"
+           "  /WARM:<minutes>  /AUTO, then the same checks again and again at 50 MHz:\n"
+           "               finds faults that come after minutes or on a warm card\n"
+           "  /HOLD:<A-D|T0-T3>:<bit|ALL>:<1|0>[:W|R][:<seconds>]  hold one memory line\n"
+           "               for the multimeter, the screen says where to measure\n"
            "  /TRACE       clock sweep writes every step to MOJO2.LOG and commits it\n"
            "               to disk (slow); the last '~' line shows where a PC froze\n"
            "  /SIM:name[:a[:b]]  simulate a fault to see what MOJO2 reports:\n"
            "     tmudead, tfbit:<bit>, ftbit:<bit>, texlane:<bank>:<bit>,\n"
            "     texshort:<bank>:<bit>:<bit>,\n"
-           "     texaddr:<17-20>, fbchip:<0-3>:<bit>, fbaddr:<ybit>, cfgnoise,\n"
+           "     texaddr:<17-20>, fbchip:<0-3>:<bit>, fbopen:<0-3>:<bit>,\n"
+           "     fbaddr:<ybit>, cfgnoise,\n"
+           "     fbsel:<chipmask>:<0 dead|1 low byte|2 high byte|3 address>,\n"
            "     bridge:<ad>:<ad>, fbstuck:<bit>, pciwr:<ad>,\n"
            "     chipbridge:<0 FB-A+B|1 FB-C+D>:<0 leak|1 short>:<bit>,\n"
            "     fbiwr:<ad>:<ad>:<0 lfb+tex|1 16-bit only|2 all fifo>,\n"
            "     dqleak:<chipmask>:<bit>:<bit>, dqdet:<chipmask>:<bit>:<bit>,\n"
-           "     rdpath:<ad>:<ad>, hang:<section 4-10> (the card stops answering)\n\n"
+           "     rdpath:<ad>:<ad>, hang:<section 4-10, V, S> (it stops answering)\n\n"
            "Run from plain DOS (no EMM386, no Windows). MOJO2.EXE needs no other file.\n");
 }
 
@@ -2319,6 +2594,17 @@ int main(int argc, char **argv)
         else if (!stricmp(argv[i], "/V")) opt.verbose = 1;
         else if (!stricmp(argv[i], "/TRACE")) opt.trace = 1;
         else if (!stricmp(argv[i], "/NOBANK")) opt.nobank = 1;
+        else if (!strnicmp(argv[i], "/WARM:", 6) && atoi(argv[i] + 6) > 0 && atoi(argv[i] + 6) <= 1440) {
+            opt.warm = atoi(argv[i] + 6);
+            opt.autorun = 1;
+        }
+        else if (!strnicmp(argv[i], "/HOLD", 5)) {
+            if (hold_parse(argv[i] + 5)) { opt.hold = 1; continue; }
+            usage();
+            printf("\n%s: not understood. Example: /HOLD:B:7:1 holds bit 7 of frame buffer\n"
+                   "chip FB-B high, /HOLD:T0:12:0 bit 12 of texture bank 0 low.\n", argv[i]);
+            return 2;
+        }
         else if (!strnicmp(argv[i], "/SIM:", 5) && parse_sim(argv[i] + 5)) ;
         else if (!strnicmp(argv[i], "/SIM", 4)) {
             usage();
@@ -2352,11 +2638,20 @@ int main(int argc, char **argv)
     if (!i) t_init_info();
     else hung_report(i, "2", "init");
     g_r0 = R;
+    if (opt.hold) {                             /* /HOLD: one line for the multimeter */
+        i = 1;
+        if (!R.init.pass) out("  The card could not be started: no line to hold.\n");
+        else { guarded_menu(hold_cmdline, "S", "/HOLD"); i = g_dead; }
+        if (!g_dead) hw_close();
+        log_close();
+        return i;
+    }
     if (opt.autorun) {
         run_all();
         hw_close();
         log_close();
-        return (R.tmucfg.pass && R.fbaddr.pass && R.texaddr.pass && !R.hung) ? 0 : 1;
+        return (R.tmucfg.pass && R.fbaddr.pass && R.texaddr.pass && !R.hung &&
+                !(R.warm_fb | R.warm_tex | R.warm_pic)) ? 0 : 1;
     }
     out("\n  -- press a key for the menu --");
     wait_key();
@@ -2371,10 +2666,8 @@ int main(int argc, char **argv)
         if (i < NTESTS) { g_waited = 0; revive(); run_test(&g_tests[i]); after_test(); continue; }
         if (k == 'V' || k == 'S') {
             revive();
-            /* The test pictures and the scope loops write to the card without a
-               pause and have no guard around them. Sent to a chip that takes
-               nothing in, such writes freeze the PC (see hw.c): the tests say
-               "skipped" on a card that stopped answering, and so do these. */
+            /* not on a card that already stopped answering: the tests say
+               "skipped" then, and so do these */
             if (g_dead) {
                 outa(A_WARN, "  %s need a card that answers: not started.\n",
                      k == 'V' ? "The test pictures" : "The scope / meter loops");
@@ -2385,8 +2678,8 @@ int main(int argc, char **argv)
         switch (k) {
         case 'A': run_all(); after_test(); break;
         case 'C': replaced_menu(); break;
-        case 'V': visual_menu(); break;
-        case 'S': scope_menu(); break;
+        case 'V': guarded_menu(visual_menu, "V", "the test pictures"); break;
+        case 'S': guarded_menu(scope_menu, "S", "a scope / meter loop"); break;
         case 'R': t_pci_after(); verdict(); result_page(-1); after_test(); break;
         /* the viewer opens the log a second time: commit it first, or DOS shows
            the file only as long as it was at the last commit (see log_sync) */

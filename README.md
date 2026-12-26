@@ -95,7 +95,8 @@ Most of the time you won't need these. They are in the menu if you do:
 | Tool | When it helps |
 |---|---|
 | **Test pictures** (V) | All tests pass, but the picture on the monitor is wrong. Shows colour bars and other patterns directly from the Voodoo. |
-| **Live error counter** (S, then 9) | You suspect a bad contact. It keeps testing the memory and beeps on errors while you gently press on a chip, warm it up or cool it down. |
+| **Hold one line** (S, then H) | MOJO2 found a bad memory line and you want to measure it. It holds the line high or low and shows the pin, the voltage to expect and what a wrong one means. |
+| **Live monitor** (S, then 9) | You suspect a bad contact. It keeps testing the memory and beeps on errors while you gently press on a chip, warm it up or cool it down. |
 | **Find a texture memory chip** (S, then B) | MOJO2 doesn't know your card and you want to know which chip it is talking about. The data pins of one chip go high, and your multimeter shows you which one. |
 
 Be careful when you measure on a running card. A probe that slips can short two pins and kill a chip.

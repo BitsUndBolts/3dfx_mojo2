@@ -24,7 +24,7 @@
 #include <sst1vid.h>
 #include <sst1init.h>
 
-#define MOJO2_VERSION "2.17"
+#define MOJO2_VERSION "2.18"
 #define XY_ONE (1 << SST_XY_FRACBITS)
 #define ST_ONE (1L << SST_ST_FRACBITS)
 
@@ -80,6 +80,8 @@ typedef struct {
     int autorun;
     int noscreen;        /* /NOVIS : skip visual test in /AUTO */
     int trace;           /* /TRACE or menu T: step trace of test 8 in the log */
+    int warm;            /* /WARM:<minutes>: monitor after the tests, 0 = no  */
+    int hold;            /* /HOLD: hold one line for the multimeter, no tests */
     int nobank;          /* /NOBANK: 4 MB frame buffer tested with banking off */
     int sim;             /* simulated fault (self-test)        */
     int simA, simB, simC;
@@ -115,6 +117,14 @@ enum {
                         of the other 14 bits are 1 (same value, same result) */
     SIM_TEXSHORT,    /* 2.10: texture DRAM bank simA: I/O simB and I/O simC
                         shorted, 1 wins (stored as the OR of both)        */
+    SIM_FBOPEN,      /* 2.18: the line of bit simB of FB chip simA is open: it
+                        reads 1 only when bits simB-1, simB and simB+1 of the
+                        other chip of the word are 1 (picked up from the lines
+                        next to it), whatever was written. The Monster 3D's
+                        real fault: same rates as samples/monster3d/22       */
+    SIM_FBSEL,       /* 2.18: select lines of the FB chips in mask simA: simB 0 =
+                        they never answer, 1 / 2 = only bits 0-7 / 8-15 do
+                        not, 3 = one address line has no effect            */
     SIM_HANG         /* 2.15: the FBI stays busy for good from the middle of
                         section simA on                                   */
 };
@@ -143,6 +153,7 @@ extern void (*sst1HangHook)(void);
 enum { HANG_DEAD = 1,          /* stays busy, also after resets            */
        HANG_SLOW };            /* answers again after resets, but hangs on and on */
 extern int g_dead, g_scan, g_guard, g_step, g_need_tmu, g_simhang;
+extern int g_menuloop;         /* menus V and S: lfb_wr32/lfb_rd32 look at the FIFO */
 extern double g_waited;
 extern jmp_buf g_guard_jmp, g_step_jmp;
 int   card_alive(void);              /* reset, then: is the chip idle?      */
@@ -164,6 +175,7 @@ int   hw_open(void);
 int   hw_reinit(void);
 void  hw_close(void);
 int   set_grxclk(int mhz, int ftdel, int tfdel);
+void  set_delays(int ftdel, int tfdel);
 int   default_delay_for(int mhz);    /* 3dfx's FT<<4|TF for this chip revision */
 extern int g_fb_banked;                       /* 4 MB FB: DRAM banking on */
 void  layout_640(void);
@@ -180,6 +192,7 @@ void  r_fill(int x, int y, int w, int h, FxU32 rgb, int dither);
 void  r_tri_flat(int x, int y, int size, FxU32 rgb, int dither);
 void  r_tex_rect(int x, int y, int w, int h, int s0, int t0);
 void  r_tri_tex(int x, int y, int size);
+void  r_fill_loop(int x, int y, int w, int h, FxU16 c, int n);
 void  r_rewrite_block(int buf, int x, int y, int w, int h, int n);
 FxU32 lfb_rd32(int x, int y);
 FxU32 lfb_rd32_raw(int x, int y);             /* no simulated read fault  */
@@ -222,11 +235,13 @@ typedef struct {
     int fb_ka, fb_jb, tx_ka, tx_jb;
     unsigned long fb_map[2][4][16]; FxU16 fb_bufmask[2][4];  /* [buffer][chip] */
     int pt_ran; unsigned long pt_e0, pt_e1, pt_eff, pt_erd, pt_eiso, pt_eramp, pt_nramp, pt_n;
+    int ia_line[4];                            /* 2.18: LINE_* below, bit ia_v[] */
     int ia_n, ia_v[4], ia_p[4]; double ia_rd[4], ia_rs[4], ia_r0[4], ia_r1[4], ia_m[4][2][2];
     /* frame buffer */
     /* 2.17: [4] = the four DRAM chips FB-A .. FB-D (px_chip), not x mod 4 */
     TR fbdata; FxU16 fb_s0[4], fb_s1[4];
     TR fbaddr; unsigned long fb_err; int fb_alias_x[10], fb_alias_y[10], fb_alias_buf;
+    unsigned long fb_al_chip[4], fb_cells;     /* 2.18: aliasing hits per chip; cells checked per chip */
     FxU16 fb_xor[4];
     /* FBI */
     TR fbirender; FxU16 fbi_wrong; int dither_dup;
@@ -320,6 +335,8 @@ typedef struct {
     int hung;                                  /* HANG_*: MOJO2 stopped testing  */
     const char *hung_sec, *hung_name;          /* where                          */
     FxU32 hung_stat;                           /* status register at that moment */
+    long warm_s, warm_first;                   /* 2.18 /WARM: seconds run, first error (-1 none) */
+    unsigned long warm_fb, warm_tex, warm_pic;
     FxU32 pci_other_id;                        /* another 3dfx card (Voodoo2, Voodoo3 ...), 0 = none */
     int pci_other_bus, pci_other_dev;
 } Results;
@@ -342,6 +359,20 @@ enum { RPC_NONE = 0, RPC_READPATH, RPC_MEM_READ, RPC_MEM_STORED, RPC_MEM_MIXED,
 enum { RV_NONE = 0, RV_DET, RV_CTX, RV_WRITE, RV_READ, RV_MIXED, RV_PLACE };
 /* 2.7: texture memory above 2 MB when 3dfx sizing says 2 MB */
 enum { TXU_NOTRIED = 0, TXU_WORKS, TXU_MOSTLY, TXU_ALIAS, TXU_NONE, TXU_STALL };
+/* 2.18: a select or address line of the frame buffer memory (fb_select_fault) */
+enum { SEL_NONE = 0, SEL_DEAD,                  /* whole chips never answer: RAS, CAS, OE, WE ... */
+       SEL_LOW, SEL_HIGH,                       /* bits 0-7 / 8-15 of one chip never answer: its LCAS / UCAS pin */
+       SEL_ADDR };                              /* cells of these chips alias: address line     */
+int  fb_select_fault(int *chips);               /* SEL_*, *chips = bit mask of FB-A..D          */
+int  fb_cas_fbi_pin(int chip);                  /* FBI pins, the same on every card             */
+int  fb_ras_fbi_pin(int chip);
+/* 2.18: does a failing frame buffer bit still carry data? */
+enum { LINE_DATA = 0,      /* what is read still depends on what was written    */
+       LINE_OPEN,          /* it does not: reads 0 and 1, the line floats       */
+       LINE_LOW, LINE_HIGH /* it does not: always the same                      */
+};
+int  fb_line_shares(double *fbi, double *bus, double *dram); /* from the cause ranking */
+int  fb_line_open(int *v);                      /* a LINE_OPEN bit in ia_v[], 0 = none  */
 /* 2.10: how two shorted texture data lines read when written differently */
 enum { TSH_OR = 1, TSH_AND, TSH_FOLLOW, TSH_MIXED };
 int tex_bank(int s, int t);                     /* texture DRAM bank of texel s,t   */
@@ -368,7 +399,9 @@ void t_tex(void);
 void t_sweep_delays(void);
 void t_clock_sweep(void);
 void t_pci_after(void);
-void live_monitor(void);
+void go_clock(int mhz);                         /* set it, let PLL and TMU settle */
+unsigned long live_monitor(int what, long seconds);   /* what: 1 FB, 2 texture, 4 drawing */
+void spk(int on);                              /* the PC's speaker               */
 enum { RP_FBDRAM = 1, RP_TXDRAM = 2, RP_FBI = 4, RP_TMU = 8, RP_DAC = 16 };
 extern int g_replaced;
 const char *replaced_text(void);
@@ -391,6 +424,7 @@ int  read_tmu_config(FxU32 tmuInit1, FxU32 *cfg, FxU16 px[16], int sel);
 void verdict(void);
 void health_report(void);
 void health_summary(void);
+int  health_part(int i, char *key, char *val);  /* part i for MOJO2.RES, 0 = no more */
 void result_page(long secs);
 int  fbi_drawn_fails_4b(void);
 int  wp_line_text(int ad, char *buf);
@@ -402,6 +436,13 @@ int  tests_failed(void);                        /* how many tests ran and failed
 /* visual + scope (mojo2.c / vis.c) */
 void visual_menu(void);
 void scope_menu(void);
+
+/* measure one line (measure.c) */
+void hold_menu(void);                           /* menu S -> H                     */
+int  hold_parse(const char *s);                 /* the part after /HOLD            */
+void hold_cmdline(void);
+int  bad_line_text(int i, char *buf);           /* bad line i for MOJO2.RES, 0 = no more */
+const char *hold_option(void);                  /* "/HOLD:B:7:1" for the first bad line */
 
 /* ---------------- card wiring: chip names and pins (wiring.c) ---------------- */
 extern int g_card;                              /* 0 = not chosen                  */

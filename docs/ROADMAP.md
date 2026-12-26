@@ -7,8 +7,9 @@ There is no schedule. MOJO2 is a hobby project and grows with the cards that end
 - **More cards by name.** On the Diamond Monster 3D the memory chips still have to be traced, so MOJO2
   marks their names with a `?`. Other cards can follow the same way, see [WIRING.md](WIRING.md).
 - **Better ratings.** The percentages are rules of thumb. Every repaired card helps to tune them.
-- **A long test that watches the card warm up.** Some faults only show up after a few minutes.
 - **Faults that come and go.** MOJO2 should look at several passes before it blames a chip.
+- **Which TF line is bad.** The bus from the TMU to the FBI is tested bit by bit, but MOJO2 cannot name
+  the pin yet: which line carries which colour bit is not known.
 - **A chip that is busy from power-on.** 3dfx's own start-up code gives up then, and MOJO2 can only say
   "3dfx init failed". It should name the chip.
 - **Shorter log lines.** A few rare messages are still wider than the screen.
@@ -17,8 +18,7 @@ There is no schedule. MOJO2 is a hobby project and grows with the cards that end
 ## What MOJO2 can't do yet
 
 - Cards with two TMUs: only the first one is tested. SLI is not tested either.
-- A card that hangs in the middle of a test picture or a scope loop (menu V and S) can still freeze the
-  PC. The tests stop on such a card, these two tools do not notice it yet.
+- A chip that blocks the PCI bus itself still freezes the PC. No program can catch that.
 - Graphics clocks between 38 and 49 MHz are left out. Even good cards fail some of them, nobody knows why
   yet, and no game uses them.
 
@@ -26,6 +26,7 @@ There is no schedule. MOJO2 is a hobby project and grows with the cards that end
 
 | Version | Date | What changed |
 |---|---|---|
+| 2.18 | not released | New: hold one memory line for the multimeter (S, then H), with the pin, the voltage to expect and what it means. The live monitor checks texture memory and drawing, too, and `/WARM` runs it for minutes. Tells an open line from a leak, and names the select line when a whole chip is dead. `MOJO2.RES`, a short result for scripts and AI assistants. Test pictures and loops stop when the card hangs. Fixed: rating and most likely cause could name different parts, the clock keys in menu S could hang the TMU |
 | 2.17 | Dec 2026 | Fixed: errors in the frame buffer were often blamed on the wrong memory chip, or on two chips instead of one. MOJO2 now knows which chip holds which pixel, and calls them FB-A to FB-D. New: find a frame buffer chip with a multimeter. The value map tells whether the data or the place in memory decides. Fixed: a bad PCI line was also reported as a short in the texture memory |
 | 2.16 | Dec 2026 | First public release. A Voodoo2, Banshee, Voodoo3 or Voodoo4/5 is named as such, no longer taken for a Voodoo1 with broken PCI lines. Test pictures and scope loops are not started on a card that stopped answering. Warns when `MOJO2.LOG` cannot be written. Ignores `SST_BOARDS` |
 | 2.15 | Dec 2026 | Stops within seconds when the card hangs and says where. A test stopped with ESC no longer counts as passed or failed. Finds frame buffer address faults. Ignores `voodoo.ini`. Fixed: wrong results in a second run, crashes in the report |

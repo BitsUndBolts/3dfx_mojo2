@@ -323,20 +323,20 @@ footer p{max-width:88ch}
 </footer>
 
 <script>
-/* Health values and causes: MOJO2 2.14 /AUTO /SIM:..., CARD=refboard, in DOSBox-X.
+/* Health values and causes: MOJO2 2.18 /AUTO /SIM:..., CARD=refboard, in DOSBox-X.
    h = FBI, TMU, frame buffer memory, texture memory, board, RAMDAC (null = could not be tested)
    burst = x, y, scale x, scale y on the drawing */
 const FAULTS = {
   short: { h: [98, 99, 99, 82, 62, 98], burst: [649, 144, 1.02, 1.3], mark: ["U1"],            // texshort:0:12:13
     says: "Pins 36 and 37 of memory chip U1 are shorted: a solder bridge or a lifted pad (75%).",
     todo: "Take the card out and measure between the two pins. If they are connected, a reflow with fresh flux clears a solder bridge. If it’s still there, lift the chip and look underneath." },
-  fbi: { h: [33, 98, 78, 99, 62, 98], burst: [465, 380, 1.6, 1.55], mark: ["U8"],               // dqdet:10:7:3
+  fbi: { h: [63, 98, 84, 99, 53, 98], burst: [465, 380, 1.6, 1.55], mark: ["U8"],               // dqdet:10:7:3
     says: "The memory side of the FBI, because two separate memory chips fail in the same way (37%). Next on the list are the solder joints of those lines (27%).",
     todo: "Reflow the memory pins MOJO2 lists. That’s the quick part. If nothing changes, the FBI itself moves up the list." },
   tmu: { h: [98, 49, 99, null, 59, 98], burst: [465, 158, 1.5, 1.45], mark: ["U6"],            // tmudead
     says: "The TMU gets no clock (35%), or its reset, power or ground is missing (30%).",
     todo: "Check the pins MOJO2 lists. If clock, reset and power are there, reflow the TMU with fresh flux." },
-  pci: { h: [17, 96, 99, 82, 3, 98], burst: [627, 545, .98, .58], mark: [],                   // bridge:3:4
+  pci: { h: [54, 96, 99, 82, 3, 98], burst: [627, 545, .98, .58], mark: [],                   // bridge:3:4
     says: "Two PCI data lines leak into each other: slot contacts B56 and A55, or their traces (50%).",
     todo: "Clean the contacts and look closely at the traces behind them. Then measure between the two contacts. They should not be connected." },
   ok: { h: [98, 99, 99, 99, 98, 98], burst: null, mark: [],                                    // no fault

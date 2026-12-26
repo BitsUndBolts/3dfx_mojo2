@@ -16,8 +16,10 @@ INV_DESC = ("Inverter. Gate 1 makes BEB# from VGA_PASS (forum pinout). Other gat
             "buffering (not traced on this card).")
 VGA_NOTE = " Checked on the card in use: J3 goes to the monitor, J5 comes from the 2D card."
 VOUT_NOTE = "on this card the diodes D1–D5 and a row of ferrite beads (back side) sit next to the connector."
-CAS_NOTE = "100 Ω array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced)."
-RAS_NOTE = "47 Ω in the 50SB; not traced on this card."
+CAS_NOTE = ("Measured on this card: pins 28 and 29 of U9 are joined, U9 and U10 are separate. 100 Ω array RA97 in the "
+            "50SB; this card has an array with the same number between U6 and U8 (not traced).")
+RAS_NOTE = "Measured on this card: U9 and U10 share it, U11 is separate. 47 Ω in the 50SB."
+WEOE_NOTE = " Measured on this card: U9 and U12 share it."
 TCAS_NOTE = " Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate."
 XTAL_CAPS = ""
 
@@ -32,9 +34,12 @@ XCHECK = [
     {"level": "same", "where": "Texture banks (MOJO2) of U1–U4",
      "text": "MOJO2 reports texture faults by bank; bank n = TMU group n. Bank 0 = U1 (confirmed by a repair) and "
              "bank 3 = U4 (measured on the running card: 4.3 V at U4 pin 3 with bank 3 held high, 0 V with the "
-             "others). Banks 1 = U2 and 2 = U3 follow from the CAS pairs. The TMU decides this, so it holds for "
-             "every card.",
-     "check": "Would confirm the last two: MOJO2 scope menu S → B, multimeter on U3 pin 3, high with bank 2."},
+             "others). Bank 2 = U3 was measured the same way on 26 Dec 2026 (4.2 V, 0 V with bank 1), which "
+             "leaves bank 1 for U2. The TMU decides this, so it holds for every card."},
+    {"level": "same", "where": "Which chips share RAS, CAS, WE, OE and the address lines",
+     "text": "Measured with the card out on 26 Dec 2026, frame buffer side: RAS and A0 are shared by U9 and U10 (0 Ω) "
+             "and separate from U11 (12 MΩ, 3 MΩ). Pins 28 and 29 of U9 are joined (0 Ω), CAS of U9 and U10 is "
+             "separate (340 kΩ). WE and OE go from U9 to U12 (0 Ω). All as in the reference designs."},
     {"level": "same", "where": "PCI fingers",
      "text": "This card leaves out 21 of the 120 gold fingers. All of them are signals the Voodoo1 does not use "
              "(interrupts, REQ#/GNT#, LOCK#, PERR#, SERR#, cache snoop, 64-bit, reserved, two JTAG pins)."},
@@ -43,8 +48,8 @@ CAVEATS = [
     "<b>Layout</b> follows the 3Dfx reference board 600-0012-04 (date code 9818). Positions are measured from a "
     "photo; the pads of the VGA connectors are drawn schematically. Many Voodoo1 cards were built close to this "
     "design, others (the Diamond Monster 3D, for one) differ in layout and designators.",
-    "<b>Traced</b> on this card: the 128 memory data lines and the texture CAS pairs. Everything else follows the "
-    "reference designs and is not measured here.",
+    "<b>Traced</b> on this card: the 128 memory data lines, the texture CAS pairs, and which frame buffer chips share "
+    "RAS, CAS, WE, OE and address line A0. Everything else follows the reference designs and is not measured here.",
     "<b>Back side.</b> There is no chip on the back of this card, only small resistors, capacitors and ferrite "
     "beads. The \"back side\" box therefore shows just the PCI fingers of side A, at the same position as side B.",
     "<b>47 Ω in the data lines.</b> A good memory line reads about 47 Ω from the FBI or TMU to the memory chip, not "

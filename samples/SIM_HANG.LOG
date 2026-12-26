@@ -1,5 +1,5 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
-*** SIMULATED FAULT 18 (7,0) - results are NOT real ***
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+*** SIMULATED FAULT 20 (7,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
   devices answering (bus:dev  vendor:device  class):
@@ -81,7 +81,7 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 555, 2 pixels per write                 0/51200 
     CPU 888, 1 pixel per write                  0/51200 
     FIFO register c1 -> 1-pixel fills           0/8192  
-    FBI-drawn bands, chips differ               0/8192    (centre 0)
+    FBI-drawn bands, chips differ               0/8192   c0
   [PASS] every write path delivers the data unchanged
 
 == 4c Read path: stored wrong, or read back wrong? ===========================

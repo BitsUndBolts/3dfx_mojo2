@@ -1,4 +1,4 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 14 (2,7) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -130,7 +130,7 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 888, 1 pixel per write               3239/51200   0000 0080 0000 0000
     FIFO register c1 -> 1-pixel fills         547/8192    0000 0080 0000 0000
       (991 misplaced, 0 missing)
-    FBI-drawn bands, chips differ             513/8192    0000 0080 0000 0000  (centre 0)
+    FBI-drawn bands, chips differ             513/8192    0000 0080 0000 0000 c0
   -- per AD line (rate = wrong / tested writes of that line):
     AD23 B27  (odd pixel)  565  12.5%  555   0.0%  888   0.0%  FIFO   0.0%
           -> stays on the same memory bit
@@ -347,20 +347,21 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   timeouts: pipeline 0, 3dfx idle loops 0, delay scans 0 (expected)
 
 == HEALTH ESTIMATE  (per part, from all findings) ============================
-  FBI 88%   TMU 98%   FB DRAM 6%   TEX DRAM 99%   board 3%   RAMDAC 98%
+  FBI 90%   TMU 98%   FB DRAM 75%   TEX DRAM 99%   board 35%   RAMDAC 98%
   (board = the weakest of PCI traces, FB bus, texture bus, FBI<->TMU link)
 
-  FB bus: FBI<->DRAM traces/vias/joints    [..........]   3%  SUSPECT
+  FB bus: FBI<->DRAM traces/vias/joints    [####......]  35%  SUSPECT
+      its share of MOST LIKELY CAUSE below: 65%
       x5.0  errors confined to single DRAM chips
       x4.0  error stays on the memory bit in every pixel format
       x3.0  FBI-drawn data fails too (exact check)
       x3.0  two data lines of one chip interfere
-  Frame buffer DRAM chips                  [#.........]   6%  SUSPECT
+  Frame buffer DRAM chips                  [########..]  75%  probably OK
+      its share of MOST LIKELY CAUSE below: 25%
       x5.0  errors confined to single DRAM chips
       x4.0  error stays on the memory bit in every pixel format
-      x2.5  FBI-drawn data fails too (exact check)
-      x2.0  two data lines of one chip interfere
-  FBI chip (500-0003)                      [#########.]  88%  probably OK
+  FBI chip (500-0003)                      [#########.]  90%  probably OK
+      its share of MOST LIKELY CAUSE below: 10%
       x1.2  one line of one chip: the FBI's own pin for it can be bad too
   RAMDAC + video output                    [##########]  98%  probably OK
       /2.5  DAC data bus D0-D7 OK both ways
@@ -421,9 +422,10 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
      Chip names: choose the card in menu C (W), or find the chips with scope
      menu S -> 4 and store them with S -> L.
   5) The texture / TMU failures show the SAME bits in the same places as the
-     frame buffer: one common cause (the CPU write path, or the frame buffer the
-     TMU output is read back through). Read back through the good frame
-     buffer bits only (x=0 and x=1), all texture memory is clean.
+     frame buffer: one common cause (the CPU write path, or the
+     frame buffer the TMU output is read back through).
+     Read back through the good frame buffer bits only, all texture
+     memory is clean.
   6) The 3dfx texture sizing result (2 MB) is not trustworthy until that
      fault is fixed: it reads a texel back through the same path.
 
@@ -440,10 +442,9 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
    statistics from real repairs - yet.)
 
 == RESULT  (one screen; every detail is above in MOJO2.LOG) ==================
-  FBI 88%   TMU 98%   FB DRAM 6%   TEX DRAM 99%   board 3%   RAMDAC 98%
-  Weakest: FB bus: FBI<->DRAM traces/vias/joints      3%  SUSPECT
-           Frame buffer DRAM chips                    6%  SUSPECT
-           FBI chip (500-0003)                       88%  probably OK
+  FBI 90%   TMU 98%   FB DRAM 75%   TEX DRAM 99%   board 35%   RAMDAC 98%
+  Weakest: FB bus: FBI<->DRAM traces/vias/joints     35%  SUSPECT
+           Frame buffer DRAM chips                   75%  probably OK
   Failed: FB data lines, FB cells, write path, read path, whole FB, FBI render,
           texture data, texture cells, clock sweep
   Not run: TF bus
@@ -459,4 +460,4 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     35%  DQ line between FBI and DRAM: trace, via, leak to a neighbour
     30%  Solder joint on the DRAM or FBI pin of that line
-  Time 44 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 42 s.  Pins: NETLIST.TXT.  Measure it: menu S -> H.  Log: MOJO2.LOG

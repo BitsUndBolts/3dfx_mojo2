@@ -26,8 +26,8 @@ Chip numbers per card ('?' = position known, data group not traced):
   TEX 3 = TMU group 3        U4                      U13?
 MOJO2 texture bank (s odd + 2 x t odd) -> TMU group, on every card:
   bank 0 = group 0 (confirmed)
-  bank 1 = group 1 (inferred)
-  bank 2 = group 2 (inferred)
+  bank 1 = group 1 (confirmed)
+  bank 2 = group 2 (confirmed)
   bank 3 = group 3 (confirmed)
 
 Memory chips: 256K x 16 EDO, SOJ40. PCI edge fingers: B = component side,
@@ -143,13 +143,13 @@ FB_ADDR_B7  [fbmem]  U8 FBI 114 (FB_ADDR_B7), *U11 FB C 25 (A7), U12 FB D 25 (A7
 FB_ADDR_B8  [fbmem]  U8 FBI 113 (FB_ADDR_B8), *U11 FB C 26 (A8), U12 FB D 26 (A8)
     Address bank B (FB-C and FB-D), DRAM pin A8. 47 ohm series in the Obsidian.
 FB_CAS0  [fbmem]  U8 FBI 126 (FB_CAS0), *U9 FB A 28 (UCAS#), U9 FB A 29 (LCAS#)
-    Drives UCAS# and LCAS# of FB-A together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
+    Drives UCAS# and LCAS# of FB-A together. Measured on this card: pins 28 and 29 of U9 are joined, U9 and U10 are separate. 100 ohm array RA97 in the 50SB; this card has an array with the same number between U6 and U8 (not traced).
 FB_CAS1  [fbmem]  U8 FBI 127 (FB_CAS1), *U10 FB B 28 (UCAS#), U10 FB B 29 (LCAS#)
-    Drives UCAS# and LCAS# of FB-B together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
+    Drives UCAS# and LCAS# of FB-B together. Measured on this card: pins 28 and 29 of U9 are joined, U9 and U10 are separate. 100 ohm array RA97 in the 50SB; this card has an array with the same number between U6 and U8 (not traced).
 FB_CAS2  [fbmem]  U8 FBI 128 (FB_CAS2), *U11 FB C 28 (UCAS#), U11 FB C 29 (LCAS#)
-    Drives UCAS# and LCAS# of FB-C together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
+    Drives UCAS# and LCAS# of FB-C together. Measured on this card: pins 28 and 29 of U9 are joined, U9 and U10 are separate. 100 ohm array RA97 in the 50SB; this card has an array with the same number between U6 and U8 (not traced).
 FB_CAS3  [fbmem]  U8 FBI 129 (FB_CAS3), *U12 FB D 28 (UCAS#), U12 FB D 29 (LCAS#)
-    Drives UCAS# and LCAS# of FB-D together. 100 ohm array RA97 in the 50SB. This card has an array with the same number between U6 and U8 (not traced).
+    Drives UCAS# and LCAS# of FB-D together. Measured on this card: pins 28 and 29 of U9 are joined, U9 and U10 are separate. 100 ohm array RA97 in the 50SB; this card has an array with the same number between U6 and U8 (not traced).
 FB_DATA_0  [fbmem]  U8 FBI 27 (FB_DATA_0), *U9 FB A 2 (I/O0)
 FB_DATA_1  [fbmem]  U8 FBI 28 (FB_DATA_1), *U9 FB A 3 (I/O1)
 FB_DATA_10  [fbmem]  U8 FBI 38 (FB_DATA_10), *U9 FB A 33 (I/O10), U7 RAMDAC 21 (D7)
@@ -215,13 +215,13 @@ FB_DATA_7  [fbmem]  U8 FBI 35 (FB_DATA_7), *U9 FB A 10 (I/O7), U7 RAMDAC 18 (D4)
 FB_DATA_8  [fbmem]  U8 FBI 36 (FB_DATA_8), *U9 FB A 31 (I/O8), U7 RAMDAC 19 (D5)
 FB_DATA_9  [fbmem]  U8 FBI 37 (FB_DATA_9), *U9 FB A 32 (I/O9), U7 RAMDAC 20 (D6)
 FB_OE  [fbmem]  U8 FBI 130 (FB_OE), *U9 FB A 27 (OE#), U10 FB B 27 (OE#), U11 FB C 27 (OE#), U12 FB D 27 (OE#)
-    Output enable for all four frame buffer DRAMs.
+    Output enable for all four frame buffer DRAMs. Measured on this card: U9 and U12 share it.
 FB_RAS_A  [fbmem]  U8 FBI 125 (FB_RAS_A), *U9 FB A 14 (RAS#), U10 FB B 14 (RAS#)
-    Row strobe for FB-A and FB-B. 47 ohm in the 50SB; not traced on this card.
+    Row strobe for FB-A and FB-B. Measured on this card: U9 and U10 share it, U11 is separate. 47 ohm in the 50SB.
 FB_RAS_B  [fbmem]  U8 FBI 124 (FB_RAS_B), *U11 FB C 14 (RAS#), U12 FB D 14 (RAS#)
-    Row strobe for FB-C and FB-D. 47 ohm in the 50SB; not traced on this card.
+    Row strobe for FB-C and FB-D. Measured on this card: U9 and U10 share it, U11 is separate. 47 ohm in the 50SB.
 FB_WE  [fbmem]  U8 FBI 123 (FB_WE), *U9 FB A 13 (WE#), U10 FB B 13 (WE#), U11 FB C 13 (WE#), U12 FB D 13 (WE#)
-    Write enable for all four frame buffer DRAMs (0 ohm in the 50SB, 100 ohm in the Obsidian).
+    Write enable for all four frame buffer DRAMs (0 ohm in the 50SB, 100 ohm in the Obsidian). Measured on this card: U9 and U12 share it.
 FT_ADDR_0  [fttf]  U8 FBI 179 (FT_ADDR_0), *U6 TMU 2 (FT_ADDR_0)
     FBI -> TMU, 47 ohm array in the 50SB.
 FT_ADDR_1  [fttf]  U8 FBI 178 (FT_ADDR_1), *U6 TMU 3 (FT_ADDR_1)

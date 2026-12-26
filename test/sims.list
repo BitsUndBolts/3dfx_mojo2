@@ -29,3 +29,11 @@ dqleak2|/AUTO /SIM:dqleak:10:7:3
 dqdet|/AUTO /SIM:dqdet:1:7:3
 dqdet2|/AUTO /SIM:dqdet:9:7:3
 rdpath|/AUTO /SIM:rdpath:23:19
+fbopen17|/AUTO /SIM:fbopen:1:7
+fbopen3_2|/AUTO /SIM:fbopen:3:2
+fbselA|/AUTO /SIM:fbsel:1:0
+fbselAB|/AUTO /SIM:fbsel:3:0
+fbselClow|/AUTO /SIM:fbsel:4:1
+fbselDhigh|/AUTO /SIM:fbsel:8:2
+fbselBadr|/AUTO /SIM:fbsel:2:3
+fbselCDadr|/AUTO /SIM:fbsel:12:3

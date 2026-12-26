@@ -1,4 +1,4 @@
-MOJO2 2.17 - find the fault on a 3dfx Voodoo1
+MOJO2 2.18 - find the fault on a 3dfx Voodoo1
 =============================================
 
 MOJO2 tests every part of a 3dfx Voodoo Graphics card (Voodoo1) and tells
@@ -14,7 +14,8 @@ Getting started
    faulty one can take longer.
 
 At the end you get a one-page result with the most likely cause. All the
-details are saved in MOJO2.LOG, in the folder you started MOJO2 from. The
+details are saved in MOJO2.LOG, in the folder you started MOJO2 from.
+MOJO2.RES next to it is the short version for scripts and AI assistants. The
 long memory tests can be stopped with ESC; a test you stop counts as not
 run ([ -- ]).
 
@@ -95,9 +96,14 @@ Scope / meter loops (S)
 Helpers for measuring on the running card. Be careful: a probe that slips
 can short two pins and kill a chip.
 
-  9  Live error counter. Tests the frame buffer without a pause and beeps
-     on errors. Press gently on a chip, warm it up or cool it down: when
-     the count changes, you are close to the fault.
+  H  Hold one memory line high or low. When a test found a bad line, MOJO2
+     starts with it: it shows the pin to measure, the pins next to it, the
+     voltage to expect and what a wrong one means. N goes to the next bad
+     line.
+  9  Live monitor. Tests the frame buffer, the texture memory and the
+     drawing without a pause and beeps on errors. Press gently on a chip,
+     warm it up or cool it down: when the count changes, you are close to
+     the fault.
   B  Find a texture memory chip with a multimeter. The data pins of one
      chip go high. Measure pin 3, 4, 8 or 9 of each texture chip against
      ground (DC volts), and stay away from pins 1, 6 and 20 (+5 V).
@@ -111,6 +117,11 @@ Command line
   MOJO2 /AUTO           run all tests and exit
   MOJO2 /LONG           test the memory more thoroughly (takes longer)
   MOJO2 /V              more details in the log
+  MOJO2 /WARM:10        run all tests, then check the card for 10 more
+                        minutes at the speed games use. For cards that
+                        only fail when they are warm
+  MOJO2 /HOLD:B:7:1     hold bit 7 of frame buffer chip FB-B high for the
+                        multimeter (T0 to T3 = the texture memory banks)
   MOJO2 /AUTO /SIM:...  pretend the card has a fault, for example
                         /SIM:texshort:0:12:13 (two pins of a texture
                         memory chip shorted) or /SIM:tmudead

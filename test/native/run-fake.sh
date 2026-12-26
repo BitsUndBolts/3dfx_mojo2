@@ -8,7 +8,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 BIN=${BIN:-$ROOT/build/native/mojo2n}
 OUT=${OUT:-$ROOT/build/native/runs}
-KEYS=' 1 P 2 W O F 3 4 5 6 7 8 R L\^51\^49\^50\^48\^47\^4F \eC123456789FFWW0W\eMDTS78S9~B~R~\eSL1230 S0FE07~xS0BO15~xS42~xS51~xSB~1~2~xS1~xS2~xS3~xS6~x\eV234567IOFQ\^4B\^48 \eMDTA R Q'
+KEYS=' 1 P 2 W O F 3 4 5 6 7 8 R L\^51\^49\^50\^48\^47\^4F \eC123456789FFWW0W\eMDTS78S9~B~R~\eSL1230 S0FE07~xS0BO15~xS42~xS51~xSB~1~2~xS1~xS2~xS3~xS6~x\eSH~+~*~6~W~R~N~0~D~\e\eS9~T~F~A~R~\e\eV234567IOFQ\^4B\^48 \eMDTA R Q'
 one() {   # name fake args keys [late] [one more variable, e.g. SST_BOARDS=0] [folder to make first]
   local D=$OUT/$1; rm -rf "$D"; mkdir -p "$D"
   [ -n "${7:-}" ] && mkdir "$D/$7"
@@ -32,8 +32,15 @@ for v in 0 -1 2 99; do one auto_boards_$v ok "/AUTO" "" "" SST_BOARDS=$v; done
 one auto_nolog ok "/AUTO" "" "" "" MOJO2.LOG
 one menu_nolog ok "" ' A L R V\e S\e Q' "" "" MOJO2.LOG
 for s in 4 4b 4c 4d 5 6 7 9 10; do one sim_hang_$s ok "/AUTO /SIM:hang:$s" ""; done
+for m in V S; do one menu_hang_$m ok "/SIM:hang:$m" ' V2\eS3~x\e  S3~x\e  R Q'; done
+one hold ok "/HOLD:B:7:1:3" ""
+one hold_tex ok "/HOLD:T2:12:0:2" ""
+one hold_hang ok "/HOLD:B:7:1 /SIM:hang:S" ""
+one warm ok "/WARM:1" ""
+one warm_tmuhang tmuhang "/WARM:1" ""
+one warm_busylate busylate "/WARM:1" "" 700000
 one menu_hang ok "/SIM:hang:5" ' A 2 V\e S\e R A Q'
-for s in dqdet:10:7:3 bridge:3:4 tmudead fbchip:1:7 rdpath:23:19 texshort:0:12:13; do
+for s in fbopen:1:7 fbsel:3:0 fbsel:4:1 fbsel:2:3 dqdet:10:7:3 bridge:3:4 tmudead fbchip:1:7 rdpath:23:19 texshort:0:12:13; do
   one sim_$(echo $s | tr ':' '_') ok "/AUTO /SIM:$s" ""
 done
 for p in ok alias busy tmuhang tmubusy fifofull random nopci novoodoo nearid nobar nodac zeros voodoo2 voodoo3; do one menu_$p $p "" "$KEYS"; done

@@ -1,4 +1,4 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 9 (3,4) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -148,7 +148,7 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 555, 2 pixels per write              6517/51200   0008 0000 0008 0000
     CPU 888, 1 pixel per write              12618/51200   0001 0001 0001 0001
     FIFO register c1 -> 1-pixel fills        1993/8192    0001 0001 0001 0001
-    FBI-drawn bands, chips differ               0/8192    (centre 0)
+    FBI-drawn bands, chips differ               0/8192   c0
   -- per AD line (rate = wrong / tested writes of that line):
     AD3  B56  (even pixel) 565  24.8%  555  25.5%  888  24.6%  FIFO  24.3%
           -> PCI line (register test too)
@@ -438,9 +438,9 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
      Scope AD3 and AD4 at the FBI while the live monitor (S -> 9) runs.
      Texture writes use the same path: the same bit fails in texture memory.
   4) The texture / TMU failures show the SAME bits in the same places as the
-     frame buffer: one common cause (the CPU write path, or the frame buffer the
-     TMU output is read back through). TMU and texture memory are not
-     proven faulty.
+     frame buffer: one common cause (the CPU write path, or the
+     frame buffer the TMU output is read back through).
+     TMU and texture memory are not proven faulty.
   5) Texture memory is wrong even where it is read back through GOOD frame
      buffer bits (261180 texels; bits per texture bank 0008 0000 0008 0000): a
      texture-side fault of its own, besides the frame buffer one.
@@ -479,4 +479,4 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     50%  Leak / coupling between PCI AD3 and AD4 on the card (fingers ...
     25%  FBI chip: its CPU write data path (board traces are fine)
-  Time 53 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 51 s.  Pins: NETLIST.TXT.  Measure it: menu S -> H.  Log: MOJO2.LOG

@@ -1,4 +1,4 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 10 (7,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -118,7 +118,7 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 888, 1 pixel per write               6372/51200   0000 0080 0000 0000
     FIFO register c1 -> 1-pixel fills        1022/8192    0000 0080 0000 0000
       (2016 misplaced, 0 missing)
-    FBI-drawn bands, chips differ            1024/8192    0000 0080 0000 0000  (centre 0)
+    FBI-drawn bands, chips differ            1024/8192    0000 0080 0000 0000 c0
   -- per AD line (rate = wrong / tested writes of that line):
     AD23 B27  (odd pixel)  565  25.0%  555   0.0%  888   0.0%  FIFO   0.0%
           -> stays on the same memory bit
@@ -397,9 +397,10 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
      output is drawn into that buffer and read back from it. The TMU
      and texture memory are not proven faulty.
   5) The texture / TMU failures show the SAME bits in the same places as the
-     frame buffer: one common cause (the CPU write path, or the frame buffer the
-     TMU output is read back through). Read back through the good frame
-     buffer bits only (x=0 and x=1), all texture memory is clean.
+     frame buffer: one common cause (the CPU write path, or the
+     frame buffer the TMU output is read back through).
+     Read back through the good frame buffer bits only, all texture
+     memory is clean.
   6) The 3dfx texture sizing result (2 MB) is not trustworthy until that
      fault is fixed: it reads a texel back through the same path.
 
@@ -433,4 +434,4 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     75%  Bad cells inside that DRAM chip (FB-B): replace it
     15%  Its address / RAS / CAS pins (joint, trace)
-  Time 47 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 48 s.  Pins: NETLIST.TXT.  Measure it: menu S -> H.  Log: MOJO2.LOG

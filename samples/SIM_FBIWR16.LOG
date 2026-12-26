@@ -1,4 +1,4 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 13 (23,19) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -142,15 +142,16 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 555, 2 pixels per write              6449/51200   0000 0100 0000 0100
     CPU 888, 1 pixel per write                  0/51200 
     FIFO register c1 -> 1-pixel fills           0/8192  
-    FBI-drawn bands, chips differ               0/8192    (centre 0)
+    FBI-drawn bands, chips differ               0/8192   c0
   -- per AD line (rate = wrong / tested writes of that line):
     AD23 B27  (odd pixel)  565  25.2%  555  25.2%  888   0.0%  FIFO   0.0%
           -> 16-bit formats only
     ('--' = this format cannot carry that line to a memory bit)
     bit 23 of the 32-bit word takes the value of bit 19 in 12900 of 12900
     errors -> AD23 copies AD19 (where it happens: see the verdict below)
-  [FAIL] the error appears only when the FBI unpacks 16-bit pixel pairs (565/555),
-         not with one 32-bit pixel per write: inside the FBI (pixel-pair path)
+  [FAIL] the error appears only when the FBI unpacks 16-bit pixel pairs
+         (565/555), not with one 32-bit pixel per write: inside the FBI
+         (pixel-pair path)
 
 == 4c Read path: stored wrong, or read back wrong? ===========================
   Every other test reads back the same way (32-bit LFB reads, 565): bit b
@@ -427,9 +428,9 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
      after one cheap check with another PC / chipset.
      Texture writes use the same path: the same bit fails in texture memory.
   4) The texture / TMU failures show the SAME bits in the same places as the
-     frame buffer: one common cause (the CPU write path, or the frame buffer the
-     TMU output is read back through). TMU and texture memory are not
-     proven faulty.
+     frame buffer: one common cause (the CPU write path, or the
+     frame buffer the TMU output is read back through).
+     TMU and texture memory are not proven faulty.
   5) Texture memory is wrong even where it is read back through GOOD frame
      buffer bits (261052 texels; bits per texture bank 0000 0080 0000 0080): a
      texture-side fault of its own, besides the frame buffer one.
@@ -468,4 +469,4 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     85%  FBI chip: its 16-bit pixel-pair (LFB/texture) data path
      7%  FBI power / ground / decoupling (internal logic misbehaves)
-  Time 54 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 57 s.  Pins: NETLIST.TXT.  Measure it: menu S -> H.  Log: MOJO2.LOG

@@ -1,4 +1,4 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 11 (0,1) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -142,7 +142,7 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 555, 2 pixels per write              5646/51200   0080 0080 0000 0000
     CPU 888, 1 pixel per write               5572/51200   0080 0080 0000 0000
     FIFO register c1 -> 1-pixel fills         866/8192    0080 0080 0000 0000
-    FBI-drawn bands, chips differ             257/8192    0080 0080 0000 0000  (centre 0)
+    FBI-drawn bands, chips differ             257/8192    0080 0080 0000 0000 c0
   -- per AD line (rate = wrong / tested writes of that line):
     AD23 B27  (odd pixel)  565  11.3%  555   0.0%  888   0.0%  FIFO   0.0%
           -> stays on the same memory bit
@@ -303,27 +303,25 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     with errors:  texture banks F -> F   frame buffer chips 3 -> 3
     -> no clear side (errors in every chip, or both move): see section 4
 -- address lines + every cell: unique value per texel over the full memory
-    addr 000002 (block  0 s=  1 t=  0) expect 8d98 got 8d18
     addr 00001c (block  0 s= 14 t=  0) expect 12d2 got 1252
     addr 000020 (block  0 s= 16 t=  0) expect 02ff got 027f
     addr 00002a (block  0 s= 21 t=  0) expect c78d got c70d
     addr 00002e (block  0 s= 23 t=  0) expect 04b5 got 0435
-    addr 000042 (block  0 s= 33 t=  0) expect 74d4 got 7454
     addr 000046 (block  0 s= 35 t=  0) expect 08a7 got 0827
     addr 00004a (block  0 s= 37 t=  0) expect 34ce got 344e
-    pass 1 (normal) done, errors so far 114089
-    pass 2 (inverted) done, errors so far 228011
-  [FAIL] 228011 texel errors
+    addr 000054 (block  0 s= 42 t=  0) expect d7e4 got d764
+    addr 000062 (block  0 s= 49 t=  0) expect 6ac1 got 6a41
+    pass 1 (normal) done, errors so far 113937
+    pass 2 (inverted) done, errors so far 227898
+  [FAIL] 227898 texel errors
     wrong bits per bank (xor):  0080 0080 0080 0080   (bank 0-3)
     -> errors follow the data-line faults above
     (no search for shorted texture lines: read through the good frame buffer
      bits the texels are right, see below)
--- the same texels, read back only through GOOD frame buffer bits (x=0 + x=1)
+-- the same texels, only through GOOD frame buffer bits (x=0, x=1, x=64)
     frame buffer bits skipped, FB-A..D:  0080 0080 0000 0000
-    texel bits that land on a bad bit in BOTH positions (not verified):
-                                         0080 0080 0000 0000
   [PASS] texture memory clean through the good frame buffer bits:
-         every texel bit except those above verified
+         every texel bit verified
          The texture failures above come from the frame buffer.
 
 == 8  TMU -> FBI data (TF bus), 8 bit per channel ============================
@@ -346,14 +344,14 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   (the frame buffer already fails at 16 MHz, and every TMU readback goes
    through it: no delay windows. The table only shows whether the errors
    change with the clock.)
-   16  8/F  3/3  226 1104        --               --         -- 
-   25  9/9  3/3  220 1114        --               --         -- 
-   30  9/9  3/3  214 1103        --               --         -- 
-   33  9/9  3/3  224 1116        --               --         -- 
-   36  9/9  3/3  223 1144        --               --         -- 
-   50  5/5  3/3  228 1139        --               --         -- 
-   52  5/5  3/3  219 1114        --               --         -- 
-   55  4/4  3/3  217 1108        --               --         -- 
+   16  8/F  3/3  217 1133        --               --         -- 
+   25  9/9  3/3  218 1129        --               --         -- 
+   30  9/9  3/3  230 1117        --               --         -- 
+   33  9/9  3/3  223 1109        --               --         -- 
+   36  9/9  3/3  231 1107        --               --         -- 
+   50  5/5  3/3  213 1115        --               --         -- 
+   52  5/5  3/3  224 1094        --               --         -- 
+   55  4/4  3/3  222 1127        --               --         -- 
   [FAIL] clock sweep fails at 16 25 30 33 36 50 52 55 MHz
     -> fails already at 16 MHz: a fault, not timing (see sections 4-8).
   (back to 16 MHz, 3dfx init defaults)
@@ -404,9 +402,9 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   TMU chip (500-0004)                      [##########]  98%  probably OK
       /3.3  TMU answers; constants and config readback correct
   Texture bus: TMU<->DRAM traces/joints    [##########]  99%  probably OK
-      /5.0  texture clean when read through good FB bits
-  Texture DRAM chips                       [##########]  99%  probably OK
       /6.7  texture clean when read through good FB bits
+  Texture DRAM chips                       [##########]  99%  probably OK
+      /10.0 texture clean when read through good FB bits
   PCI fingers + traces to the FBI          [##########]  99%  probably OK
       /5.0  error does not follow the AD line
   The PC: PCI slot / chipset               [##########]  99%  probably OK
@@ -457,9 +455,10 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
      Chip names: choose the card in menu C (W), or find the chips with scope
      menu S -> 4 and store them with S -> L.
   5) The texture / TMU failures show the SAME bits in the same places as the
-     frame buffer: one common cause (the CPU write path, or the frame buffer the
-     TMU output is read back through). Read back through the good frame
-     buffer bits only (x=0 and x=1), all texture memory is clean.
+     frame buffer: one common cause (the CPU write path, or the
+     frame buffer the TMU output is read back through).
+     Read back through the good frame buffer bits only, all texture
+     memory is clean.
   6) The 3dfx texture sizing result (2 MB) is not trustworthy until that
      fault is fixed: it reads a texel back through the same path.
 
@@ -496,4 +495,4 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     60%  Leak / bridge between FB-A I/O7 and FB-B I/O7 (residue, ...
     30%  Cracked or corroded solder joint on one of those two pins: the ...
-  Time 58 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 60 s.  Pins: NETLIST.TXT.  Measure it: menu S -> H.  Log: MOJO2.LOG

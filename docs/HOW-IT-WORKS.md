@@ -8,6 +8,8 @@ the [README](../README.md) is enough for that.
 - [What MOJO2 tests](#what-mojo2-tests)
 - [The tricks behind the tests](#the-tricks-behind-the-tests)
 - [Picture problems: menu V](#picture-problems-menu-v)
+- [Measuring one line: menu S, key H](#measuring-one-line-menu-s-key-h)
+- [Faults that need time: live monitor and warm-up test](#faults-that-need-time-live-monitor-and-warm-up-test)
 - [4 MB frame buffers, 4 MB texture memory, SST_ variables](#4-mb-frame-buffers-4-mb-texture-memory-sst_-variables)
 - [When the card hangs](#when-the-card-hangs)
 - [Useful 3dfx environment variables](#useful-3dfx-environment-variables)
@@ -79,7 +81,7 @@ flowchart LR
 | 4d | Whole frame buffer | Every cell of **all** the frame buffer memory (1, 2 or 4 MB): front, back and Z/aux buffer each take a third of the memory and are all written before anything is read back, so a missing or unselected bank shows as aliasing. Errors per 512 KB of address and per chip |
 | 5 | FBI render | Fast fill, flat triangles, Gouraud ramp, the dither table 3dfx's code needs to read the TMU |
 | 6 | TMU link | Does the TMU answer? All-0 / all-1 constants (TF bus, no texture RAM), config readback with 3dfx's own method |
-| 7 | Texture RAM | 3dfx sizing, data lines per DRAM bank, unique value in every texel, texture drawn shifted by one pixel (texel side or frame buffer side?). With a faulty frame buffer: every block is drawn at x=0 **and** x=1 and judged only on frame buffer bits that work, so texture memory is still verified completely. **Shorted data pins:** every wrong bit is compared with the other bits of its own texel (same chip) and of the other three texels of its 2x2 footprint (the other chips); a pair that explains 98 % of the errors is rewritten once to see how it reads (1 wins, 0 wins, one copies the other) and is reported with the DRAM pin numbers |
+| 7 | Texture RAM | 3dfx sizing, data lines per DRAM bank, unique value in every texel, texture drawn shifted by one pixel (texel side or frame buffer side?). With a faulty frame buffer: every block is drawn at x=0 **and** x=1, and also at x=64 when both chips of a tile have the same bad bit, and judged only on frame buffer bits that work, so texture memory is still verified completely. **Shorted data pins:** every wrong bit is compared with the other bits of its own texel (same chip) and of the other three texels of its 2x2 footprint (the other chips); a pair that explains 98 % of the errors is rewritten once to see how it reads (1 wins, 0 wins, one copies the other) and is reported with the DRAM pin numbers |
 | 8 | TF bus | Full 8 bits per channel from TMU to FBI, recovered with 3dfx's dither-sum trick |
 | 9 | Delay sweep | FT and TF clock delays 0-F |
 | 10 | Clock sweep | 16-36 MHz (reference), 50 MHz (games) and 52/55 MHz (headroom) with 3dfx's delays **for this chip revision**; at each clock the FT and TF delay windows and a retry with the best delays: speed limit, delay table or memory timing? |
@@ -94,6 +96,17 @@ flowchart LR
   lines together (one word = two chips). "A 1 only fails next to a 0" means the two
   lines are shorted and 0 wins. Data stored in one chip cannot depend on another
   chip, so a bit that follows the other chip's data is always a wiring problem.
+- **Does the line carry data at all?** When a failing bit reads 1 as often after a
+  written 0 as after a written 1, what is written does not matter: the line is open
+  somewhere, or a pin at one of its ends is dead. A floating line picks up its
+  neighbours, so it can look like a leak to one of them. The real fault of the
+  Monster 3D was this one: 10.4 % and 11.0 % in log 22, 69.6 % and 70.0 % with other
+  memory chips in log 20 of [`samples/monster3d/`](../samples/monster3d).
+- **Which select line?** When whole chips never answer, the pattern names the line:
+  one chip = its CAS or a joint, one byte of a chip = its LCAS or UCAS pin, FB-A + FB-B
+  or FB-C + FB-D = the RAS line of that pair, all four = WE, OE or the supply. Address
+  faults are counted per chip in the same way. Which lines the chips share was measured
+  on the reference board, see [WIRING.md](WIRING.md).
 - **Error map.** Errors in one chip but only in one of the two buffers: both use the
   same data lines at other addresses, so a part of that DRAM is bad, not its line.
 - **Memory or write path?** (section 4, end) The same rows are written:
@@ -190,6 +203,10 @@ flowchart LR
   The rules are one line each in `src/health.c`
   (`ev(part, factor, "reason")`), so new tests and experience from repaired cards
   can be added easily. They are judgement, not statistics.
+  For a bad data line between FBI and frame buffer memory, the health of the FBI, the
+  board and the memory chips is their share in the "most likely cause" list, so the two
+  cannot contradict each other. The board has several lines in that list (trace, joint,
+  leak): its health counts all of them.
 - **Dither-sum decoding.** The 16-bit readback cannot show the low bits of a
   colour. Like 3dfx's own detection, MOJO2 renders a dithered 4×4 block and
   decodes its sum back to 8 bits per channel.
@@ -225,6 +242,42 @@ FBI registers when menu V started:
 
 Menu V runs at 50 MHz, the clock games use. The bottom line of the screen shows it.
 
+## Measuring one line: menu S, key H
+
+The tests end at "bit 7 of FB-B". `S` → `H` holds exactly that line high or low and says
+which pin to measure. The same from the command line: `MOJO2 /HOLD:B:7:1` (chip A-D or
+texture bank T0-T3, bit or ALL, level, then optionally W or R and a number of seconds).
+
+A frame buffer line can be driven in two ways, and the difference tells on which side it
+is broken:
+
+| Key | Who drives the line | Good level at the memory pin means |
+|---|---|---|
+| `W` | only the FBI (it fills one tile again and again) | FBI, trace and resistor are fine |
+| `R` | FBI and memory chip (the FBI reads the tile and writes it back) | the memory chip stores and drives the line, too |
+
+Texture lines are driven by the memory chip while the TMU reads. A good line shows 4.6 V and
+0 V on the frame buffer side, with `W` and with `R`, and 4.2 V and 0 V on the texture side.
+
+The control pins of the frame buffer chips can be checked, too. They pulse so fast that a
+multimeter shows an average:
+
+| Pin | `R` | `W` | Nothing is drawn (`S` → `6`) |
+|---|---|---|---|
+| 14 (RAS) | 3.15 V | not measured | 4.6 V |
+| 28 (UCAS) | 3.9 V | not measured | 4.6 V |
+| 13 (WE) | 3.9 to 4 V | 0.2 to 0.4 V | 4.6 V |
+
+A pin that stays at 4.6 V while the loop runs gets no pulses. All values were measured on the
+reference board at 16 MHz; other cards can differ a little.
+
+## Faults that need time: live monitor and warm-up test
+
+`S` → `9` checks the frame buffer, the texture memory and the drawing without a pause. The
+drawing test draws the same picture again and again and compares it with the first one.
+`MOJO2 /WARM:10` runs all tests and then the same checks for 10 minutes at 50 MHz. The log
+gets one line per minute, so you can see when the errors started.
+
 ## 4 MB frame buffers, 4 MB texture memory, SST_ variables
 
 - A 4 MB frame buffer is two DRAM banks. 3dfx's video init turns DRAM banking
@@ -253,6 +306,9 @@ such a chip, because that can freeze the whole PC. The tests before the hang kee
 results, the others show `[ -- ]`. In the two delay sweeps (sections 9 and 10) short
 hangs are normal and only counted.
 
+The test pictures (menu `V`) and the loops of menu `S` stop in the same way. One thing no
+program can catch: a chip that blocks the PCI bus itself freezes the PC.
+
 ## Useful 3dfx environment variables
 
 | Variable | Effect |
@@ -278,10 +334,13 @@ clean; mode 0 = LFB and texture data, 1 = 16-bit pixel pairs and texture only,
 2 = everything through the PCI FIFO), `dqleak:<chipmask>:<bit>:<bit>` (DRAM
 side: in the chips of the mask, 1 = FB-A, 2 = FB-B, 4 = FB-C, 8 = FB-D, one bit follows another for all data, also
 FBI-drawn), `dqdet:<chipmask>:<bit>:<bit>` (the same, but decided by the data:
-the bit follows its partner when at least 7 other bits are 1), `rdpath:<ad>:<ad>`
+the bit follows its partner when at least 7 other bits are 1), `fbopen:<0-3>:<bit>` (the
+line carries no data and picks up its neighbours, the Monster 3D's real fault),
+`fbsel:<chipmask>:<what>` (0 = the chips never answer, 1 / 2 = only their low / high byte
+does not, 3 = an address line has no effect), `rdpath:<ad>:<ad>`
 (inside the FBI on the way **out**: on every LFB read one AD line follows
 another; memory and register reads stay correct), `hang:<section>` (4 to 10, also 4b,
-4c, 4d: the FBI stays busy from the middle of that section on). A name or number MOJO2
+4c, 4d, and V or S for the two menus: the FBI stays busy from the middle of it on). A name or number MOJO2
 does not know ends with a message, nothing is tested.
 
 Example logs are in [`samples/`](../samples). Real logs from the Monster 3D repair are in
@@ -303,6 +362,7 @@ at this point. MOJO2 goes on and tests both sides separately, to find the real c
 |---|---|
 | `src/tests.c` | The tests |
 | `src/mojo2.c` | Menu, diagnosis and the "most likely cause" list |
+| `src/measure.c` | Holding one line for the multimeter |
 | `src/health.c` | The rules behind the health rating, one line each |
 | `src/wiring.c` | Chip names and pins |
 | `src/hw.c`, `src/console.c` | Hardware helpers, screen and keyboard |

@@ -18,7 +18,7 @@ static const unsigned char w_tmu_pin[64] = {
    2 = confirmed on a card, 1 = inferred, 0 = open. A property of the TMU, so
    it holds for every card. */
 static const unsigned char w_bank_groups[4] = { 0x1, 0x2, 0x4, 0x8 };
-static const unsigned char w_bank_sure[4] = { 2, 1, 1, 2 };
+static const unsigned char w_bank_sure[4] = { 2, 2, 2, 2 };
 
 static const CardWiring w_card[] = {
     { "unknown", "not chosen", 0,

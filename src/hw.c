@@ -441,12 +441,8 @@ int default_delay_for(int mhz)
     }
 }
 
-int set_grxclk(int mhz, int ftdel, int tfdel)
+void set_delays(int ftdel, int tfdel)
 {
-    sst1ClkTimingStruct clk;
-    int i;
-    if (!sst1InitComputeClkParams((float)mhz, &clk)) return 0;
-    if (!sst1InitSetGrxClk(sstbase, &clk)) return 0;
     ISET(sst->fbiInit3, (IGET(sst->fbiInit3) & ~SST_FT_CLK_DEL_ADJ) |
          ((FxU32)ftdel << SST_FT_CLK_DEL_ADJ_SHIFT));
     stall(100);
@@ -454,7 +450,15 @@ int set_grxclk(int mhz, int ftdel, int tfdel)
                  ((FxU32)tfdel << SST_TEX_TF_CLK_DEL_ADJ_SHIFT);
     sst1CurrentBoard->tmuInit1[0] = g_tmuInit1;
     ISET(SST_TREX(sst, 0)->trexInit1, g_tmuInit1);
-    for (i = 0; i < 100; i++) rdstat();
+    stall(100);
+}
+
+int set_grxclk(int mhz, int ftdel, int tfdel)
+{
+    sst1ClkTimingStruct clk;
+    if (!sst1InitComputeClkParams((float)mhz, &clk)) return 0;
+    if (!sst1InitSetGrxClk(sstbase, &clk)) return 0;
+    set_delays(ftdel, tfdel);
     sst1CurrentBoard->grxClkFreq = mhz;
     g_grxclk = mhz;
     recover();
@@ -567,6 +571,19 @@ void r_fill(int x, int y, int w, int h, FxU32 rgb, int dither)
     g_fbz_extra = 0;
 }
 
+/* 2.18: the FBI fills one block with one 565 value, n times without a pause:
+   only the FBI drives the frame buffer data lines (the DRAMs are not read) */
+void r_fill_loop(int x, int y, int w, int h, FxU16 c, int n)
+{
+    fifo_wait(8);
+    ISET(sst->clipLeftRight, ((FxU32)x << 16) | (FxU32)(x + w));
+    ISET(sst->clipBottomTop, ((FxU32)y << 16) | (FxU32)(y + h));
+    ISET(sst->c1, rgb888(c));
+    ISET(sst->fbzMode, SST_DRAWBUFFER_FRONT | SST_RGBWRMASK);
+    while (n-- > 0) { fifo_wait(1); ISET(sst->fastfillCMD, 0); }
+    wait_render("fill loop");
+}
+
 static void tri_regs(int x, int y, int size, int s0, int t0)
 {
     fifo_wait(20);
@@ -635,7 +652,24 @@ void r_tex_rect(int x, int y, int w, int h, int s0, int t0)
 #define LFBP(x, y) ((volatile FxU32 *)((char *)sstbase + SST_LFB_ADDR + (y) * 2048 + (x) * 2))
 
 FxU32 lfb_rd32_raw(int x, int y) { return *LFBP(x & ~1, y); }
-FxU32 lfb_rd32(int x, int y) { return sim_rd(sim_dram(g_lfb_rbuf, x & ~1, y, *LFBP(x & ~1, y))); }
+/* 2.18: the loops of menus V and S write to the card without a pause. Sent to
+   a chip that takes nothing in, such writes freeze the whole PC. So they look
+   every 32 accesses: is there room, and before reads: is the chip idle? The
+   tests do not need it, they wait between their writes and reads. */
+int g_menuloop = 0;
+static int g_accesses = 0;
+static void loop_room(void)
+{
+    if (++g_accesses & 31) return;
+    g_fifo_stuck = 0;                       /* look again, do not believe the last time */
+    fifo_wait(40);
+}
+
+FxU32 lfb_rd32(int x, int y)
+{
+    if (g_menuloop && !(++g_accesses & 63)) wait_render("read loop");
+    return sim_rd(sim_dram(g_lfb_rbuf, x & ~1, y, *LFBP(x & ~1, y)));
+}
 
 FxU16 lfb_pix(int x, int y)
 {
@@ -643,7 +677,11 @@ FxU16 lfb_pix(int x, int y)
     return (FxU16)((x & 1) ? (d >> 16) : (d & 0xFFFF));
 }
 
-void lfb_wr32(int x, int y, FxU32 v) { *LFBP(x & ~1, y) = v; }
+void lfb_wr32(int x, int y, FxU32 v)
+{
+    if (g_menuloop) loop_room();
+    *LFBP(x & ~1, y) = v;
+}
 
 void lfb_mode_rw(int wbuf, int rbuf)
 {
@@ -801,10 +839,21 @@ FxU32 sim_dram(int buf, int x, int y, FxU32 d)
     int c;
     FxU16 p0, p1;
     if (opt.sim != SIM_FBCHIP && opt.sim != SIM_FBSTUCK && opt.sim != SIM_DQLEAK &&
-        opt.sim != SIM_DQDET && opt.sim != SIM_CHIPBRIDGE) return d;
+        opt.sim != SIM_DQDET && opt.sim != SIM_CHIPBRIDGE && opt.sim != SIM_FBOPEN && opt.sim != SIM_FBSEL) return d;
     c = px_chip(buf, x, y);
     p0 = sim_chip(buf, c, (FxU16)d);
     p1 = sim_chip(buf, c + 1, (FxU16)(d >> 16));
+    if (opt.sim == SIM_FBSEL && opt.simB < 3) {       /* nobody drives the lines: FF */
+        FxU16 m = opt.simB == 0 ? 0xFFFF : opt.simB == 1 ? 0x00FF : 0xFF00;
+        if ((opt.simA >> c) & 1) p0 |= m;
+        if ((opt.simA >> (c + 1)) & 1) p1 |= m;
+    }
+    if (opt.sim == SIM_FBOPEN && (c >> 1) == (opt.simA >> 1)) {
+        int b = opt.simB & 15;
+        FxU16 near3 = (FxU16)((1u << ((b + 15) & 15)) | (1u << b) | (1u << ((b + 1) & 15)));
+        FxU16 *own = (opt.simA & 1) ? &p1 : &p0, oth = (opt.simA & 1) ? p0 : p1;
+        *own = (FxU16)((*own & ~(1u << b)) | ((oth & near3) == near3 ? 1u << b : 0));
+    }
     if (opt.sim == SIM_CHIPBRIDGE && (c >> 1) == opt.simA) {
         FxU16 m = (FxU16)(1u << opt.simC), o0 = p0, o1 = p1;
         if ((p0 ^ p1) & m) {

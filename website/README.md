@@ -16,5 +16,5 @@ folder opens a menu with preview, publish and undo. Settings are in `site.json`,
   [releases page](https://github.com/BitsUndBolts/3dfx_mojo2/releases), never to a single file. There is no copy here.
 - `index.html` loads nothing from other servers. `boardview.html` loads its fonts from Google Fonts.
 - Still to add: the video (there is a comment where it goes).
-- The numbers in "Break something and see what MOJO2 says" come from MOJO2 2.14 and are the same in 2.16. The script
+- The numbers in "Break something and see what MOJO2 says" come from MOJO2 2.18. The script
   lists the `/SIM:` option of each fault. Run them again if the health rating changes.

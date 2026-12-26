@@ -17,6 +17,7 @@ VGA_NOTE = ""
 VOUT_NOTE = "the 50SB adds a ferrite bead and ESD diodes on the way to the connector."
 CAS_NOTE = ("On the Monster 3D it runs through a 100 Ω array (RP17/RP18, measured); 100 Ω array RA97 in the 50SB.")
 RAS_NOTE = "Through RP17/RP18 (100 Ω) on the Monster 3D; 47 Ω in the 50SB."
+WEOE_NOTE = ""
 TCAS_NOTE = ""
 XTAL_CAPS = "C5/C6 on the Monster 3D, "
 

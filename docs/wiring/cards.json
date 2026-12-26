@@ -20,8 +20,8 @@
   "tmu_banks_about": "Which TMU data group (TEX_DATA_<group>_x) holds which texel parity, bank = (s odd) + 2 x (t odd). This is decided inside the TMU chip, so it is the same on every card. sure: confirmed / inferred / open.",
   "tmu_banks": [
     { "bank": 0, "groups": [0],    "sure": "confirmed" },
-    { "bank": 1, "groups": [1],    "sure": "inferred" },
-    { "bank": 2, "groups": [2],    "sure": "inferred" },
+    { "bank": 1, "groups": [1],    "sure": "confirmed" },
+    { "bank": 2, "groups": [2],    "sure": "confirmed" },
     { "bank": 3, "groups": [3],    "sure": "confirmed" }
   ]
 }

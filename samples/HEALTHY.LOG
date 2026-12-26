@@ -1,4 +1,4 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 
 == 1  PCI bus ================================================================
   devices answering (bus:dev  vendor:device  class):
@@ -80,7 +80,7 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 555, 2 pixels per write                 0/51200 
     CPU 888, 1 pixel per write                  0/51200 
     FIFO register c1 -> 1-pixel fills           0/8192  
-    FBI-drawn bands, chips differ               0/8192    (centre 0)
+    FBI-drawn bands, chips differ               0/8192   c0
   [PASS] every write path delivers the data unchanged
 
 == 4c Read path: stored wrong, or read back wrong? ===========================
@@ -254,4 +254,4 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Every part 90% or better.
   All tests passed.
   Nothing found: the card passes every test MOJO2 can run.
-  Time 14 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 13 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG

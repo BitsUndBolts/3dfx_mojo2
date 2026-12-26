@@ -54,5 +54,10 @@ FB_DATA_23, and at its end one bad connection inside the FBI.
 and a reflow is probably inside the FBI. Since version 2.17 it knows which chip holds which pixel. And if two
 chips really do fail alike, it takes that as a hint, not as a proof.
 
+Later the old logs gave away one more thing. The line did not lose some of the 1s, it carried no data at all:
+bit 7 read 1 equally often, whatever was written. The new memory chips only changed how often. Up to version
+2.17 MOJO2 took such a line for a leak. Since 2.18 it says "no data gets through", and this repair is a fixed
+test (`test/repair-steps.sh`): with every step the FBI has to move up the list.
+
 All the logs of this repair, from the first run to the last, are in
 [`samples/monster3d`](../samples/monster3d).

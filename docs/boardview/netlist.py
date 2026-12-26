@@ -383,9 +383,9 @@ def build(card, banks):
             "Row strobe for FB-C and FB-D. " + B.RAS_NOTE,
             G_FB, "P, O, R, M")
     connect("FB_WE", [("FBI", 123)] + [("FB" + L, 13) for L in "ABCD"],
-            "Write enable for all four frame buffer DRAMs (0 Ω in the 50SB, 100 Ω in the Obsidian).", G_FB, "P, O, R")
+            "Write enable for all four frame buffer DRAMs (0 Ω in the 50SB, 100 Ω in the Obsidian)." + B.WEOE_NOTE, G_FB, "P, O, R")
     connect("FB_OE", [("FBI", 130)] + [("FB" + L, 27) for L in "ABCD"],
-            "Output enable for all four frame buffer DRAMs.", G_FB, "P, O, R")
+            "Output enable for all four frame buffer DRAMs." + B.WEOE_NOTE, G_FB, "P, O, R")
 
     # ---- texture memory: TMU -> DRAM
     for g in range(4):

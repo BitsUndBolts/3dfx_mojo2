@@ -45,6 +45,7 @@ typedef struct { double f; char t[72]; } Ev;
 static Ev evs[P_N][MAXEV];
 static int nev[P_N];
 static double odds[P_N];
+static int g_shared;              /* FBI, FB bus, FB DRAM: shares of the cause ranking */
 
 static void ev(int p, double f, const char *t)
 {
@@ -664,6 +665,20 @@ static void collect(void)
             ev(P_LINK, 1.5, "fails only at higher clocks");
         }
     }
+
+    /* 2.18: one fault on a data line between FBI and DRAM. The findings above
+       fit all three parts alike, so counting them per part made the board look
+       worse with every one of them. Take the shares of the cause ranking. */
+    g_shared = 0;
+    if (!R.hung) {
+        double sf, sb, sd;
+        if (fb_line_shares(&sf, &sb, &sd)) {
+            odds[P_FBI] = sf / (1.0 - sf + 0.001);
+            odds[P_FBBUS] = sb / (1.0 - sb + 0.001);
+            odds[P_FBDRAM] = sd / (1.0 - sd + 0.001);
+            g_shared = 1;
+        }
+    }
 }
 
 /* 2.9c: a part no finding speaks to was not tested: show "--", not its prior */
@@ -672,6 +687,19 @@ static const char *pct(char *b, int p)
     if (!nev[p]) return "--";
     sprintf(b, "%.0f%%", health(p) * 100);
     return b;
+}
+
+/* part i for MOJO2.RES: a short key and its health in percent */
+int health_part(int i, char *key, char *val)
+{
+    static const char *k[P_N] = { "FBI", "TMU", "FB_DRAM", "TEX_DRAM", "FB_BUS", "TEX_BUS", "PCI", "FBI_TMU_LINK",
+                                  "RAMDAC", "CLOCK_POWER", "PC" };
+    if (i < 0 || i >= P_N) return 0;
+    strcpy(key, k[i]);
+    pct(val, i);
+    if (nev[i]) val[strlen(val) - 1] = 0;           /* without the % sign */
+    else strcpy(val, "NOT_TESTED");
+    return 1;
 }
 
 /* sort key: untested parts go last */
@@ -762,6 +790,8 @@ void health_report(void)
                 if ((c > 1 ? c : 1 / c) > (a > 1 ? a : 1 / a)) { int t = idx[k]; idx[k] = idx[j]; idx[j] = t; }
             }
         shown = h < 0.75 ? 4 : h < 0.9 ? 2 : 1;
+        if (g_shared && (p == P_FBI || p == P_FBBUS || p == P_FBDRAM))
+            out("      its share of MOST LIKELY CAUSE below: %.0f%%\n", 100 - h * 100);
         for (k = 0; k < nev[p] && k < shown; k++) {
             double f = evs[p][idx[k]].f;
             if (f >= 1) out("      x%-4.1f %s\n", f, evs[p][idx[k]].t);

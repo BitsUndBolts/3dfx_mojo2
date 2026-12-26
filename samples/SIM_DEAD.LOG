@@ -1,4 +1,4 @@
-MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
+MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 *** SIMULATED FAULT 1 (0,0) - results are NOT real ***
 
 == 1  PCI bus ================================================================
@@ -81,7 +81,7 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
     CPU 555, 2 pixels per write                 0/51200 
     CPU 888, 1 pixel per write                  0/51200 
     FIFO register c1 -> 1-pixel fills           0/8192  
-    FBI-drawn bands, chips differ               0/8192    (centre 0)
+    FBI-drawn bands, chips differ               0/8192   c0
   [PASS] every write path delivers the data unchanged
 
 == 4c Read path: stored wrong, or read back wrong? ===========================
@@ -270,8 +270,8 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
 
 == DIAGNOSIS =================================================================
   1) The TMU does not deliver pixels to the FBI (80 timeouts, 128 pixels
-     untouched). Check in this order: TMU clock pin 186 (16 MHz while MOJO2 runs,
-     scope menu 'clock idle'), TMU reset pin 208, all TMU VCC pins
+     untouched). Check in this order: TMU clock pin 186 (16 MHz while MOJO2
+     runs, scope menu 'clock idle'), TMU reset pin 208, all TMU VCC pins
      (15 27 31 43 58 73 78 96 109 116 128 140 143 153 163 173 183 187 203)
      and GND, then the FT bus (FBI -> TMU commands) and the TF FIFO
      handshake lines.
@@ -299,4 +299,4 @@ MOJO2 2.17 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   Most likely cause:
     35%  TMU clock (pin 186) missing or weak
     30%  TMU reset (pin 208) or TMU power / ground pins
-  Time 67 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
+  Time 66 s.  Pins: NETLIST.TXT.  Scope helpers: menu S.  Log: MOJO2.LOG
