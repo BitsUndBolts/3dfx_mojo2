@@ -242,6 +242,11 @@ FBI registers when menu V started:
 
 Menu V runs at 50 MHz, the clock games use. The bottom line of the screen shows it.
 
+**Faint lines on a converter are not a fault of the card.** Cards with an ICS5342 RAMDAC can show
+a slow wave and fine lines behind a VGA to HDMI converter. 3dfx's code makes each line 802 pixels
+long at 640×480 60 Hz, and most converters expect 800. Set the converter to 802, then change its
+sampling phase until picture 3 (ramps) is clean. This worked on both cards it was tried on.
+
 ## Measuring one line: menu S, key H
 
 The tests end at "bit 7 of FB-B". `S` → `H` holds exactly that line high or low and says
@@ -277,6 +282,17 @@ reference board at 16 MHz; other cards can differ a little.
 drawing test draws the same picture again and again and compares it with the first one.
 `MOJO2 /WARM:10` runs all tests and then the same checks for 10 minutes at 50 MHz. The log
 gets one line per minute, so you can see when the errors started.
+
+## Lines that are only too slow
+
+Some faults only show at game speed. The line works at 16 MHz, but the signal arrives too late at
+50 MHz. MOJO2 tests the texture memory at both clocks and names a line that fails only at the
+higher one. The cause can be a weak solder joint, a damaged trace or a wrong resistor.
+
+On one card, eight bits in two memory chips failed. These bits share a single control line, and
+MOJO2 named it with its pins. A resistor in that line had 1,300 ohms instead of 47.
+
+A card like this can pass a test by luck. So run `MOJO2 /WARM:1` after the repair, too.
 
 ## 4 MB frame buffers, 4 MB texture memory, SST_ variables
 
@@ -326,6 +342,9 @@ learn what each fault looks like in the log. The results are then **not real**.
 
 `tmudead`, `tfbit:<bit>`, `ftbit:<bit>`, `texlane:<bank>:<bit>`,
 `texshort:<bank>:<bit>:<bit>` (two data pins of one texture DRAM shorted, 1 wins),
+`texweak:<bank>:<bit>:<mode>` (a line that is only just good enough: mode 0 = at 16 MHz it fails in
+the first 64 KB only, at higher clocks everywhere; mode 1 = only above 36 MHz),
+`texcas:<0-3>` (one CAS line of the texture memory is too slow above 25 MHz: one byte of banks 0 + 1 or 2 + 3),
 `texaddr:<17-20>`,
 `fbchip:<0-3 = FB-A..D>:<bit>`, `fbaddr:<ybit>`, `cfgnoise`, `bridge:<a>:<b>`,
 `fbstuck:<bit>` (one chip, front buffer only), `chipbridge:<0 = FB-A+B, 1 = FB-C+D>:<0 = leak, 1 = short>:<bit>`, `pciwr:<ad>`,

@@ -6,7 +6,7 @@ against the pin pitch of the FBI, the TMU and the PCI edge (within about 1 %).
 """
 REF = {"FBI": "U8", "TMU": "U6", "DAC": "U7", "SW": "U5", "INV": "U14", "XTAL": "Y1", "VOUT": "J3", "VIN": "J5"}
 DRAM_PART = "EliteMT 256K×16 EDO"
-SOURCE_M = "The 3Dfx reference board 600-0012-04 itself: photos, and the memory data lines measured on 22 Dec 2026"
+SOURCE_M = "The 3Dfx reference board 600-0012-04 itself: photos, and the memory data lines measured in Dec 2026"
 
 SW_PART, SW_SIDE = "PI5C3384", "front"
 SW_DESC = ("10-bit bus switch. VGA_PASS picks the picture: pass-through from the 2D card (A0–A4 → B0–B4) "
@@ -20,12 +20,12 @@ CAS_NOTE = ("Measured on this card: pins 28 and 29 of U9 are joined, U9 and U10 
             "50SB; this card has an array with the same number between U6 and U8 (not traced).")
 RAS_NOTE = "Measured on this card: U9 and U10 share it, U11 is separate. 47 Ω in the 50SB."
 WEOE_NOTE = " Measured on this card: U9 and U12 share it."
-TCAS_NOTE = " Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate."
+TCAS_NOTE = " Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate. They run through RA96, 47 Ω each (LCAS of U3 + U4 traced on a second reference board, the other three by count)."
 XTAL_CAPS = ""
 
 XCHECK = [
     {"level": "same", "where": "Memory data lines (traced on this card)",
-     "text": "All 128 lines measured with a multimeter on 22 Dec 2026: bit n of each group goes to I/O n of its "
+     "text": "All 128 lines measured with a multimeter in Dec 2026: bit n of each group goes to I/O n of its "
              "chip, as in both reference designs. 117 lines were measured from the FBI / TMU pin itself; for "
              "FB_DATA_3–13 the other end was the RAMDAC, their FBI pins come from the pinout."},
     {"level": "same", "where": "Which memory chip is which",
@@ -34,10 +34,10 @@ XCHECK = [
     {"level": "same", "where": "Texture banks (MOJO2) of U1–U4",
      "text": "MOJO2 reports texture faults by bank; bank n = TMU group n. Bank 0 = U1 (confirmed by a repair) and "
              "bank 3 = U4 (measured on the running card: 4.3 V at U4 pin 3 with bank 3 held high, 0 V with the "
-             "others). Bank 2 = U3 was measured the same way on 26 Dec 2026 (4.2 V, 0 V with bank 1), which "
+             "others). Bank 2 = U3 was measured the same way in Dec 2026 (4.2 V, 0 V with bank 1), which "
              "leaves bank 1 for U2. The TMU decides this, so it holds for every card."},
     {"level": "same", "where": "Which chips share RAS, CAS, WE, OE and the address lines",
-     "text": "Measured with the card out on 26 Dec 2026, frame buffer side: RAS and A0 are shared by U9 and U10 (0 Ω) "
+     "text": "Measured with the card out in Dec 2026, frame buffer side: RAS and A0 are shared by U9 and U10 (0 Ω) "
              "and separate from U11 (12 MΩ, 3 MΩ). Pins 28 and 29 of U9 are joined (0 Ω), CAS of U9 and U10 is "
              "separate (340 kΩ). WE and OE go from U9 to U12 (0 Ω). All as in the reference designs."},
     {"level": "same", "where": "PCI fingers",
@@ -96,6 +96,7 @@ _FBA = "47 Ω series array in the frame buffer data lines (assigned by position 
 _NOTE = {
     "RA35": "47 Ω series array in the texture data lines. Measured: its pin 2 is U1 pin 2 (I/O0).",
     "RA83": "47 Ω series array in the frame buffer data lines. Measured: its pin 1 is U9 pin 2 (I/O0).",
+    "RA96": "47 Ω series array in the texture CAS lines. Traced on a second reference board: LCAS of U3 + U4 (TMU pin 134). There this resistor had 1.3 kΩ, and the texture memory failed above 25 MHz.",
     "RA97": "Series array. In the 50SB replica RA97 sits in the frame buffer CAS lines; not traced on this card.",
     "C1?": "The number is partly covered on the photo.", "C2?": "The number is partly covered on the photo.",
     "C?3": "The number is partly covered on the photo.",

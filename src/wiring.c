@@ -9,7 +9,7 @@
  * docs/wiring/ by docs/boardview/build.py.
  *
  * Where a name comes from, best first:
- *   1. the table, when that part of it was confirmed on a card
+ *   1. the table, when the chips were measured on a card
  *   2. what the owner found with the scope menu (FBCHIP= / TEXCHIP=)
  *   3. the table, when it is only assumed: the name gets a '?' or "(likely)"
  *   4. no name: "FB-B", "bank-0 chip"
@@ -18,7 +18,8 @@
 
 typedef struct {
     const char *key, *name;
-    int traced;                      /* 1 = measured on a real card, 0 = assumed */
+    int traced;                      /* 2 = every data line measured on a real card, 1 = every
+                                        chip (other lines assumed straight), 0 = assumed */
     const char *fb[4], *tx[4];       /* frame buffer DRAM 0-3 / TMU data group 0-3 */
     unsigned char fbpin[64], txpin[64];
 } CardWiring;
@@ -74,6 +75,10 @@ int fb_dq_pin(int chip, int bit) { return w_card[g_card].fbpin[(chip & 3) * 16 +
    the reference board, card out (docs/WIRING.md). */
 int fb_cas_fbi_pin(int chip) { return 126 + (chip & 3); }
 int fb_ras_fbi_pin(int chip) { return (chip & 2) ? 124 : 125; }
+
+/* TEX_CAS0-3 (TMU pins 131, 132, 134, 135): low and high byte of banks 0 + 1,
+   then of banks 2 + 3. Which chips share a line: measured on the reference board. */
+int tex_cas_tmu_pin(int bank, int high) { return ((bank & 2) ? 134 : 131) + (high ? 1 : 0); }
 
 static int io_of_pin(int pin)                /* SOJ-40 256K x 16: pin -> I/O number */
 {

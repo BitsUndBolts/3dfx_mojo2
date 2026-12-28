@@ -7,7 +7,7 @@ your card may add series resistors or resistor packs.
 Pin names: forum pinout images (vogons t=97332), checked pin by pin
 against both schematics.
 
-Chip numbers per card ('?' = position known, data group not traced):
+Chip numbers per card:
   part                       3Dfx reference board    Diamond Monster 3D
   FBI 500-0003 (PQFP240)     U8                      U4
   TMU 500-0004 (PQFP208)     U6                      U12
@@ -16,14 +16,14 @@ Chip numbers per card ('?' = position known, data group not traced):
   74F04                      U14                     U3
   VGA out (monitor)          J3                      P1
   VGA in (2D card)           J5                      P2
-  FB-A = FB_DATA 0-15        U9                      U9?
-  FB-B = FB_DATA 16-31       U10                     U6?
-  FB-C = FB_DATA 32-47       U11                     U8?
-  FB-D = FB_DATA 48-63       U12                     U7?
-  TEX 0 = TMU group 0        U1                      U15?
-  TEX 1 = TMU group 1        U2                      U16?
-  TEX 2 = TMU group 2        U3                      U14?
-  TEX 3 = TMU group 3        U4                      U13?
+  FB-A = FB_DATA 0-15        U9                      U6
+  FB-B = FB_DATA 16-31       U10                     U9
+  FB-C = FB_DATA 32-47       U11                     U7
+  FB-D = FB_DATA 48-63       U12                     U8
+  TEX 0 = TMU group 0        U1                      U13
+  TEX 1 = TMU group 1        U2                      U16
+  TEX 2 = TMU group 2        U3                      U14
+  TEX 3 = TMU group 3        U4                      U15
 MOJO2 texture bank (s odd + 2 x t odd) -> TMU group, on every card:
   bank 0 = group 0 (confirmed)
   bank 1 = group 1 (confirmed)
@@ -33,8 +33,8 @@ MOJO2 texture bank (s odd + 2 x t odd) -> TMU group, on every card:
 Memory chips: 256K x 16 EDO, SOJ40. PCI edge fingers: B = component side,
 A = solder side.
 Pin 1: FBI/TMU bottom-left corner (text upright); DRAM bottom end, right row.
-Memory data lines read about 47 ohm from the FBI / TMU to the memory chip
-(series arrays), not 0.
+Memory data lines, FBI / TMU to the memory chip: about 47 ohm on the 3Dfx
+reference board (series arrays), 0 ohm on the Diamond Monster 3D (none).
 MOJO2: bit b of FB-A/B/C/D = FB_DATA_(0/16/32/48 + b). Even pixels are in FB-A
 and FB-C (PCI AD n), odd pixels in FB-B and FB-D (PCI AD(n+16)).
 Format: NET  [group]  PART pin (pin name), ...   * = easiest probe point
@@ -406,13 +406,13 @@ TEX_ADDR_3_7  [texmem]  U6 TMU 180 (TEX_ADDR_3_7), *U4 TEX 3 25 (A7)
 TEX_ADDR_3_8  [texmem]  U6 TMU 182 (TEX_ADDR_3_8), *U4 TEX 3 26 (A8)
     DRAM pin A8 of TEX 3.
 TEX_CAS0  [texmem]  U6 TMU 131 (TEX_CAS0), *U1 TEX 0 29 (LCAS#), U2 TEX 1 29 (LCAS#)
-    LCAS# (low byte) of TEX 0 and TEX 1. Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate.
+    LCAS# (low byte) of TEX 0 and TEX 1. Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate. They run through RA96, 47 ohm each (LCAS of U3 + U4 traced on a second reference board, the other three by count).
 TEX_CAS1  [texmem]  U6 TMU 132 (TEX_CAS1), *U1 TEX 0 28 (UCAS#), U2 TEX 1 28 (UCAS#)
-    UCAS# (high byte) of TEX 0 and TEX 1. Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate.
+    UCAS# (high byte) of TEX 0 and TEX 1. Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate. They run through RA96, 47 ohm each (LCAS of U3 + U4 traced on a second reference board, the other three by count).
 TEX_CAS2  [texmem]  U6 TMU 134 (TEX_CAS2), *U3 TEX 2 29 (LCAS#), U4 TEX 3 29 (LCAS#)
-    LCAS# (low byte) of TEX 2 and TEX 3. Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate.
+    LCAS# (low byte) of TEX 2 and TEX 3. Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate. They run through RA96, 47 ohm each (LCAS of U3 + U4 traced on a second reference board, the other three by count).
 TEX_CAS3  [texmem]  U6 TMU 135 (TEX_CAS3), *U3 TEX 2 28 (UCAS#), U4 TEX 3 28 (UCAS#)
-    UCAS# (high byte) of TEX 2 and TEX 3. Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate.
+    UCAS# (high byte) of TEX 2 and TEX 3. Measured on this card: pins 28 and 29 of U1 and U2 are joined, those of U3 and U4 are joined, the two pairs are separate. They run through RA96, 47 ohm each (LCAS of U3 + U4 traced on a second reference board, the other three by count).
 TEX_DATA_0_0  [texmem]  U6 TMU 52 (TEX_DATA_0_0), *U1 TEX 0 2 (I/O0)
 TEX_DATA_0_1  [texmem]  U6 TMU 53 (TEX_DATA_0_1), *U1 TEX 0 3 (I/O1)
 TEX_DATA_0_10  [texmem]  U6 TMU 64 (TEX_DATA_0_10), *U1 TEX 0 33 (I/O10)

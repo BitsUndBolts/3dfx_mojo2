@@ -1,20 +1,18 @@
 {
-  "about": "Cards MOJO2 and the board view know. The wiring itself is in the CSV named by 'lines' (one row per memory data line). docs/boardview/build.py checks it and generates src/wiretab.h, dist/NETLIST.TXT and docs/voodoo1-boardview.html.",
+  "about": "Cards MOJO2 and the board view know. The wiring itself is in the CSV named by 'lines' (one row per memory data line). How well a card is traced is counted from its CSV: every line measured, every memory chip measured with at least one line, or neither. docs/boardview/build.py checks it and generates src/wiretab.h, dist/NETLIST.TXT and docs/voodoo1-boardview.html.",
   "default_view": "refboard",
   "cards": [
     {
       "id": "refboard",
       "name": "3Dfx reference board (600-0012-04)",
       "short": "3Dfx reference board",
-      "lines": "refboard-600-0012-04.csv",
-      "traced": true
+      "lines": "refboard-600-0012-04.csv"
     },
     {
       "id": "monster3d",
       "name": "Diamond Monster 3D",
       "short": "Diamond Monster 3D",
-      "lines": "monster3d-assumed.csv",
-      "traced": false
+      "lines": "monster3d.csv"
     }
   ],
   "tmu_banks_about": "Which TMU data group (TEX_DATA_<group>_x) holds which texel parity, bank = (s odd) + 2 x (t odd). This is decided inside the TMU chip, so it is the same on every card. sure: confirmed / inferred / open.",

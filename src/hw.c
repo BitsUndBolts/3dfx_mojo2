@@ -753,6 +753,11 @@ static int addr_bank(FxU32 addr) { return (int)(((addr >> 1) & 1) | (((addr >> 9
 FxU16 sim_tex_texel(FxU32 addr, int s, FxU16 v)
 {
     if (opt.sim == SIM_TEXLANE && addr_bank(addr) == opt.simA) v |= (FxU16)(1u << opt.simB);
+    if (opt.sim == SIM_TEXWEAK && addr_bank(addr) == opt.simA &&
+        (opt.simC ? g_grxclk > 36 : g_grxclk > 16 || addr < 0x10000UL))
+        v |= (FxU16)(1u << opt.simB);
+    if (opt.sim == SIM_TEXCAS && (addr_bank(addr) >> 1) == (opt.simA >> 1) && g_grxclk > 25)
+        v = (FxU16)((opt.simA & 1) ? (v & 0x00FF) | ((sim_rand() & 0xFF) << 8) : (v & 0xFF00) | (sim_rand() & 0xFF));
     if (opt.sim == SIM_TEXSHORT && addr_bank(addr) == opt.simA) {
         FxU16 a = (FxU16)(1u << (opt.simB & 15)), b = (FxU16)(1u << (opt.simC & 15));
         if (v & (a | b)) v |= (FxU16)(a | b);

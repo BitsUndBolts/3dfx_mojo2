@@ -8,14 +8,12 @@ and that is why they are here: the wrong turns taught MOJO2 more than the right 
 This card, built on 3dfx's reference design, had a rough life. Its circuit board was damaged and I had
 already repaired the broken traces. It was recognised again, but its texture memory was not.
 
-MOJO2 found the frame buffer, the FBI and the connection to the TMU in good order. Only two texture bits
-were wrong, numbers 12 and 13. At that time (version 2.9) MOJO2 blamed the data lines between the two
-3dfx chips. That was wrong.
+MOJO2 found that only the texture memory was faulty. But at that time (version 2.9) it blamed the
+connection between the two 3dfx chips. That was wrong.
 
-The log held the real answer. Only every fourth texel was affected, and always when bit 12 and bit 13 were
-supposed to be different. In that case both came back as 1. The Voodoo spreads its texture memory over four
-chips in just this pattern, so it had to be a single chip with two data pins shorted together: pins 36 and
-37, right next to each other.
+The log held the real answer. All errors came from one of the four texture memory chips, and from two of its
+data pins. Whenever these two should have been different, they came back the same, as if somebody had
+connected them: pins 36 and 37, right next to each other.
 
 There was nothing to see from the outside. I lifted the chip and found a loose solder pad underneath that
 touched its neighbour. After cleaning up and putting the chip back, every test passed.
@@ -24,40 +22,24 @@ touched its neighbour. After cleaning up and putting the chip back, every test p
 pins. The picture in the [README](../README.md) shows how that looks. You can try it without a broken card:
 `MOJO2 /AUTO /SIM:texshort:0:12:13`.
 
-## The corroded Monster 3D (October 2026)
+## The corroded Monster 3D (October to December 2026)
 
-This is the card MOJO2 was written for. One data line of the frame buffer was unreliable: bit 7 of one of
-the four memory chips. About half of the time a 1 came back as a 0. The fault got worse when the card was
-warm, and bending the board a little changed it, too. All of that sounds like a bad solder joint.
+This is the card MOJO2 was written for. One data line of its memory was unreliable, and it got worse when
+the card was warm. That sounds like a bad solder joint.
 
-So I went through the usual steps:
+So I resoldered the memory chips, reflowed all 240 pins of the FBI and finally put in four new memory chips.
+Nothing changed. MOJO2 pointed at the only thing left on that line: the FBI. I replaced it with one from a
+donor card, and the fault was gone.
 
-| What I tried | Result |
-|---|---|
-| Another PCI slot | no change |
-| Resoldered the four frame buffer chips | no change |
-| Measured the traces from the FBI to the memory | all fine, 0 ohm |
-| Reflowed all 240 pins of the FBI | no change |
-| Freeze spray | no change |
-| Replaced all four memory chips with new ones | no change |
+Two months later the card had a new fault, this time in the texture memory. MOJO2 named the memory chip U13.
+The solder joints looked good and measured as they should, but one of the traces next to the chip was
+discolored. I cleaned everything, re-tinned that trace and put in a new memory chip. Now the card passes
+every test again.
 
-So the memory chips were not it, the traces were good and the joints had all been redone. MOJO2 pointed at
-the only thing left on that line: the FBI. I replaced it with one from a donor card, and the Monster 3D has
-passed every test since then.
+The old chip works fine in another card. So the chip was most likely good, and the corrosion was the real
+problem. A corroded card can pass every test and still fail again a few weeks later.
 
-But MOJO2 was right for the wrong reason. It said that two separate memory chips failed in exactly the same
-way, and that only the FBI could do that. In December I measured with a multimeter which chip really holds
-which pixel. The "two chips" were one and the same, counted twice. The Monster 3D had one bad data line,
-FB_DATA_23, and at its end one bad connection inside the FBI.
+**What MOJO2 learned:** it asks what you have already tried, so that it does not send you back to the same
+part. And it now finds a fault that only shows at full speed.
 
-**What MOJO2 learned:** it asks what you have already tried, because a fault that survives new memory chips
-and a reflow is probably inside the FBI. Since version 2.17 it knows which chip holds which pixel. And if two
-chips really do fail alike, it takes that as a hint, not as a proof.
-
-Later the old logs gave away one more thing. The line did not lose some of the 1s, it carried no data at all:
-bit 7 read 1 equally often, whatever was written. The new memory chips only changed how often. Up to version
-2.17 MOJO2 took such a line for a leak. Since 2.18 it says "no data gets through", and this repair is a fixed
-test (`test/repair-steps.sh`): with every step the FBI has to move up the list.
-
-All the logs of this repair, from the first run to the last, are in
-[`samples/monster3d`](../samples/monster3d).
+The logs of both repairs are in [`samples/monster3d`](../samples/monster3d).

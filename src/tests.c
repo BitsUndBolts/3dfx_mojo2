@@ -267,10 +267,50 @@ static const char *dacname(int t)
    programming actually take? f = 14.318 * (M+2) / ((N+2) * 2^P) */
 static int g_saw4, g_sizing_mixed;
 
+/* the same for the TI TVP3409 and the AT&T ATT20C409, which share one register
+   set. 3dfx puts the graphics clock into BD0-BD2 and selects it in CC:
+   f = 14.318 * (M+2) / ((N+2) * 2^P). Returns the clock, 0 = not readable. */
+static double gclk_read_indexed(FxU32 r[4])
+{
+    static const FxU8 idx[4] = { SST_DACREG_INDEX_BD0, SST_DACREG_INDEX_BD1,
+                                 SST_DACREG_INDEX_BD2, SST_DACREG_INDEX_CC };
+    int i, ok = sst1InitDacIndexedEnable(sstbase, 1) != FXFALSE;
+    for (i = 0; i < 4; i++) {
+        r[i] = 0xFF;
+        if (!ok) continue;
+        DAC_INDEXWRADDR(idx[i]);
+        r[i] = DAC_INDEXRD() & 0xFF;
+    }
+    sst1InitDacIndexedEnable(sstbase, 0);
+    if (!ok || (r[0] == r[1] && r[1] == r[2] && r[2] == r[3])) return 0;
+    return 14.31818 * ((r[0] & 0x7F) + 2) / (((r[1] & 0x3F) + 2) * (double)(1 << (r[1] >> 6)));
+}
+
+static void gclk_report_indexed(void)
+{
+    FxU32 r[4];
+    double f = gclk_read_indexed(r);
+    if (f == 0) {
+        infol("graphics clock: PLL registers not readable on this DAC - ignored\n");
+        return;
+    }
+    out("  graphics clock readback: BD0-2 %02lx/%02lx/%02lx = %.1f MHz\n"
+        "    clock control %02lx -> memory clock from %s\n",
+        (unsigned long)r[0], (unsigned long)r[1], (unsigned long)r[2], f, (unsigned long)r[3],
+        (r[3] & 0xB) == 0xB ? "BD" : "another setting");
+    if (f < 14.0 || f > 18.0 || (r[3] & 0xB) != 0xB)
+        res(0, "the DAC does not hold the 16 MHz graphics clock 3dfx init asked for:\n"
+               "         the write did not take (DAC data/control lines, DAC power)\n");
+}
+
 static void gclk_report(void)
 {
     FxU32 i1, i2, m, np, ctl, g1m, g1np;
     double f0, f1;
+    if (R.dac_type == SST_FBI_DACTYPE_TI || R.dac_type == SST_FBI_DACTYPE_ATT) {
+        gclk_report_indexed();
+        return;
+    }
     if (R.dac_type != SST_FBI_DACTYPE_ICS) return;
     sst1InitIdleFBINoNOP(sstbase);
     i1 = IGET(sst->fbiInit1); i2 = IGET(sst->fbiInit2);
@@ -468,7 +508,8 @@ void t_init_info(void)
     if (*cfg_badcard()) warnl("MOJO2.CFG: CARD=%s is not a card MOJO2 knows\n", cfg_badcard());
     if (card_known())
         out("  chip names and pins: %s%s\n", card_name(),
-            card_traced() ? " (wiring traced on a real card)" : " (assumed, marked '?')");
+            card_traced() == 2 ? " (wiring traced on a real card)" :
+            card_traced() ? " (chips measured on a real card)" : " (assumed, marked '?')");
     else out("  chip names and pins: card not chosen (menu C, then W), so chips are named\n"
              "    by lane / bank\n");
     if (g_replaced)
@@ -4080,19 +4121,88 @@ void t_sweep_delays(void)
 }
 
 /* ===================================================================== */
+static unsigned long g_qte[4];          /* wrong texels and bits per texture bank */
+static FxU16 g_qtx[4];
 static int quick_tex(void)
 {
     static FxU16 px[256 * 8];
     int i, e = 0;
     g_tinv = 0;
+    memset(g_qte, 0, sizeof(g_qte)); memset(g_qtx, 0, sizeof(g_qtx));
     if (!tex_write_block(0x40000, 0, 0, 256, 8, gen_hash, NULL)) return 9999;
     tex_render_block(0x40000, SST_RGB565 | SST_TC_REPLACE | SST_TCA_REPLACE, 0, 0, 256, 8);
     read_block(0, 0, 256, 8, px);
     for (i = 0; i < 256 * 8; i++) {
         FxU32 a = 0x40000 + ((FxU32)(i >> 8) << 9) + ((FxU32)(i & 255) << 1);
-        if (sim_tmu_pixel(px[i]) != texhash(a)) e++;
+        FxU16 d = (FxU16)(sim_tmu_pixel(px[i]) ^ texhash(a));
+        if (!d) continue;
+        e++;
+        g_qte[tex_bank(i & 255, i >> 8)]++;
+        g_qtx[tex_bank(i & 255, i >> 8)] |= d;
     }
     return e;
+}
+
+/* 2.18: at 16 MHz every texel is right (section 7), but at higher clocks all
+   wrong ones sit in ONE texture DRAM and in one or two bits: that line is too
+   slow. Seen on a real card: the sweep failed at 50 MHz and the report blamed
+   heat and clocks, although nothing but U13 bit 7 was wrong. */
+static int slow_texels(unsigned long *e, FxU16 *x)    /* per bank: wrong texels, wrong bits */
+{
+    unsigned long tot = 0;
+    int l, i, sweep = R.clk.ran && !R.clk.pass;
+    if (!R.texdata.ran || !R.texdata.pass || !R.texaddr.ran || !R.texaddr.pass) return 0;
+    if (!R.fbdata.ran || !R.fbdata.pass || !R.fbaddr.ran || !R.fbaddr.pass || R.warm_fb) return 0;
+    if (sweep)
+        for (i = 0; i < R.clk_n; i++)
+            if (R.clk_fb[i] || (R.clk_mhz[i] <= 50 && R.clk_cfg[i] < 3)) return 0;   /* not only the texels */
+    for (l = 0; l < 4; l++) {
+        e[l] = (sweep ? R.clk_te[l] : 0) + (R.warm_tex ? R.warm_te[l] : 0);
+        x[l] = (FxU16)(!e[l] ? 0 : (sweep ? R.clk_tx[l] : 0) | (R.warm_tex ? R.warm_tx[l] : 0));
+        tot += e[l];
+    }
+    return tot >= 4;
+}
+
+static int bits_in(FxU16 x)
+{
+    int i, n = 0;
+    for (i = 0; i < 16; i++) n += (x >> i) & 1;
+    return n;
+}
+
+int tex_slow_line(int *bank, FxU16 *bits)
+{
+    unsigned long e[4];
+    FxU16 x[4];
+    int l, n = 0;
+    if (!slow_texels(e, x)) return 0;
+    for (l = 0; l < 4; l++) if (e[l]) { n++; *bank = l; }
+    if (n != 1 || bits_in(x[*bank]) < 1 || bits_in(x[*bank]) > 2) return 0;
+    *bits = x[*bank];
+    return 1;
+}
+
+/* 2.18: the same, but the wrong bits are (nearly) all of ONE BYTE: that is no
+   data line but the CAS of that byte. Banks 0 + 1 and banks 2 + 3 share theirs,
+   so both of them fail when the line is slow, and one alone when only its own
+   pin has a bad contact. Seen on a real card: banks 2 and 3, bits 0-7, perfect
+   up to 25 MHz, every texel wrong at 50. */
+int tex_slow_cas(int *banks, int *high)
+{
+    unsigned long e[4];
+    FxU16 x[4], all = 0;
+    int l, m = 0;
+    if (!slow_texels(e, x)) return 0;
+    for (l = 0; l < 4; l++)
+        if (e[l]) {
+            if (bits_in(x[l]) < 5) return 0;
+            m |= 1 << l; all |= x[l];
+        }
+    if ((m & 3) && (m & 12)) return 0;
+    if ((all & 0x00FF) && (all & 0xFF00)) return 0;
+    *banks = m; *high = (all & 0xFF00) != 0;
+    return 1;
 }
 
 static int quick_fb(void)
@@ -4275,6 +4385,12 @@ static int margin_of(int m, int d)
 /* clock i is fine: no errors with 3dfx's delays AND at least one working
    delay step on both sides of them */
 static int clk_good(int i) { return clk_ok(i) && R.clk_marg[i] >= 1; }
+/* 2.18: section 7 found the texture memory faulty. The texels of the sweep go
+   through it: wrong ones say nothing about clocks and delays then. */
+static int clk_texmem(void)
+{
+    return (R.texdata.ran && !R.texdata.pass) || (R.texaddr.ran && !R.texaddr.pass);
+}
 
 /* set the clock, let PLL and TMU settle, then measure with delays d.
    3dfx's own switch waits for the PLL, but the TMU keeps running while
@@ -4329,6 +4445,7 @@ static int clk_measure_1(int mhz, int d, int *okc, int *te, int *fe)
 static int clk_measure(int mhz, int d, int *okc, int *te, int *fe)
 {
     int r;
+    memset(g_qte, 0, sizeof(g_qte)); memset(g_qtx, 0, sizeof(g_qtx));
     if (setjmp(g_step_jmp)) { *okc = 0; *te = 9999; *fe = 0; return 1; }
     g_step = 1;
     r = clk_measure_1(mhz, d, okc, te, fe);
@@ -4358,6 +4475,7 @@ void t_clock_sweep(void)
     R.clk.ran = 1;
     R.clk_n = 0;
     R.clk_kind = CLK_OK;
+    memset(R.clk_te, 0, sizeof(R.clk_te)); memset(R.clk_tx, 0, sizeof(R.clk_tx));
     if (skipped()) { R.clk.ran = 0; return; }
     out("  At every clock: 3dfx's own FT/TF delays for this chip revision (FBI %d,\n"
         "  TMU %lu), then every FT and TF delay 0-F (window = config reads back AND\n"
@@ -4382,7 +4500,7 @@ void t_clock_sweep(void)
         if (!clk_measure(f[i], d, &okc, &te, &fe)) { out("  %3d  could not set clock\n", f[i]); continue; }
         alive = clk_alive();
         if (i == 0) {
-            g_win_tex = te == 0;
+            g_win_tex = te == 0 && !clk_texmem();
             if (fe || R.dither_dup) {
                 basic = 1;
                 out("  (the frame buffer already fails at 16 MHz, and every TMU readback goes\n"
@@ -4392,9 +4510,12 @@ void t_clock_sweep(void)
                 basic = 1;      /* 256 delay settings that cannot work: 2 to 3 minutes */
                 out("  (the TMU does not answer with any delay, see sections 6 and 9: no delay\n"
                     "   windows)\n");
-            } else if (!g_win_tex)
+            } else if (te)
                 out("  (texture data already fails at 16 MHz: windows use the TMU config\n"
                     "   readback only)\n");
+            else if (!g_win_tex)
+                out("  (the texture memory is faulty, see section 7: windows use the TMU\n"
+                    "   config readback only)\n");
         }
         if (alive && !basic && (okc < 3 || te || fe)) {
             /* one repeat at the same clock and delays before it counts */
@@ -4403,6 +4524,10 @@ void t_clock_sweep(void)
                 settle = 1; okc = o2; te = t2; fe = f2;
             }
             alive = clk_alive();
+        }
+        if (alive && te) {                      /* after a repeat: the repeat's texels */
+            int l;
+            for (l = 0; l < 4; l++) { R.clk_te[l] += g_qte[l]; R.clk_tx[l] |= g_qtx[l]; }
         }
         if (!alive) ftm = tfm = 0;
         else if (!basic) { delay_windows(d, &ftm, &tfm); alive = clk_alive(); }
@@ -4474,12 +4599,15 @@ void t_clock_sweep(void)
                 if (R.clk_mhz[k] <= 16 && !clk_ok(k)) low = 1;
                 if (none) nowin++;
                 nedge++;
-                if (strlen(fl) < 80) sprintf(fl + strlen(fl), " %d", R.clk_mhz[k]);
+                /* 16 MHz with right data but a narrow window is no failure */
+                if ((R.clk_mhz[k] > 16 || !clk_ok(k)) && strlen(fl) < 80)
+                    sprintf(fl + strlen(fl), " %d", R.clk_mhz[k]);
                 if (none) { if (strlen(fn) < 80) sprintf(fn + strlen(fn), " %d", R.clk_mhz[k]); }
                 else if (strlen(fe2) < 80) sprintf(fe2 + strlen(fe2), " %d", R.clk_mhz[k]);
             }
         }
         if (low) R.clk_kind = CLK_LOW;
+        else if (clk_texmem() && !nfb && nedge) R.clk_kind = CLK_TEXMEM;
         else if (nfb) R.clk_kind = CLK_FBMEM;
         else if (nowin) R.clk_kind = CLK_SPEED;
         else if (nedge) R.clk_kind = CLK_DELAY;
@@ -4487,6 +4615,13 @@ void t_clock_sweep(void)
         /* games run at 50 MHz: only that clock (and memory errors anywhere)
            make the sweep FAIL; other clocks only warn */
         R.clk.pass = !nfb && !low && (g50 < 0 ? !nedge : clk_good(g50));
+        {
+            int bk;
+            FxU16 bits;
+            int hi;
+            if ((R.clk_kind == CLK_SPEED || R.clk_kind == CLK_DELAY) &&
+                (tex_slow_line(&bk, &bits) || tex_slow_cas(&bk, &hi))) R.clk_kind = CLK_TEXLINE;
+        }
         if (aborted && R.clk.pass) {
             not_run(&R.clk);
             out("  (back to 16 MHz, 3dfx init defaults)\n");
@@ -4522,6 +4657,24 @@ void t_clock_sweep(void)
         case CLK_SPEED:
             out("    -> no delay works at all at some clocks: a real speed limit - heat,\n"
                 "       decoupling, clock quality, marginal joints near FBI / TMU.\n");
+            break;
+        case CLK_TEXLINE: {
+            int bk = 0, hi;
+            FxU16 bits = 0;
+            if (tex_slow_cas(&bk, &hi)) {
+                out("    -> not the clock: every wrong texel has only bits %s wrong and is in\n"
+                    "       texture bank%s. That is one line, the CAS of this byte. It is too slow.\n",
+                    hi ? "8-15" : "0-7", bk == 3 ? "s 0 and 1" : bk == 12 ? "s 2 and 3" :
+                    bk == 1 ? " 0" : bk == 2 ? " 1" : bk == 4 ? " 2" : " 3");
+                break;
+            }
+            tex_slow_line(&bk, &bits);
+            out("    -> not the clock: every wrong texel has bits %04x wrong and is in\n"
+                "       texture DRAM %s. That line is too slow.\n", bits, tex_bank_name(bk));
+            break; }
+        case CLK_TEXMEM:
+            out("    -> the texture memory is faulty (section 7) and these texels go through\n"
+                "       it, so this says nothing about the clocks. Repair that first.\n");
             break;
         case CLK_LOW:
             out("    -> fails already at 16 MHz: a fault, not timing (see sections 4-8).\n");
@@ -4813,6 +4966,7 @@ restart:
     if (seconds) go_clock(16);
     R = keep;
     R.warm_s = s; R.warm_first = first; R.warm_fb = mfb; R.warm_tex = mtx; R.warm_pic = badpics;
+    for (k = 0; k < 4; k++) { R.warm_te[k] = terr[k]; R.warm_tx[k] = tmsk[k]; }
     return total;
 }
 

@@ -15,6 +15,10 @@ Checks per card:
   * TEX byte rule: the texture DRAMs have separate LCAS / UCAS, so the bits of
     one byte must stay together in one byte of the chip. (The frame buffer
     DRAMs have both CAS pins tied together: any order would be allowed.)
+
+How well a card is traced ("traced") is counted from the rows, not typed in:
+  2 = all 128 lines measured, 1 = at least one line of each memory chip measured
+  (the chip names are sure, the other lines are assumed straight), 0 = neither
 """
 import csv, json, os
 
@@ -85,7 +89,10 @@ def load(card):
                     err.append("TEX byte rule: TEX_DATA_%d_%d-%d spread over both bytes of the chip" % (g, lo, lo + 7))
     if err:
         raise SystemExit("%s: wiring data wrong:\n  " % card["lines"] + "\n  ".join(err))
+    done = [r["dram"] for r in line.values() if r["reading"] != "assumed"]
+    traced = 2 if len(done) == 128 else 1 if len(set(done)) == 8 else 0
     out = dict(card)
+    out.update(traced=traced, measured=len(done))
     out.update(fb_ref=[s.pop() for s in ref["FBI"]], tx_ref=[s.pop() for s in ref["TMU"]],
                fb_pin=pin["FBI"], tx_pin=pin["TMU"], line=line)
     return out
@@ -128,7 +135,7 @@ def c_table(W):
          '    { "unknown", "not chosen", 0,', '      { "", "", "", "" }, { "", "", "", "" },',
          "      {", row(straight) + " },", "      {", row(straight) + " } },"]
     for c in W["cards"]:
-        o += ['    { "%s", "%s", %d,' % (c["id"], c["short"], 1 if c["traced"] else 0),
+        o += ['    { "%s", "%s", %d,' % (c["id"], c["short"], c["traced"]),
               "      { %s }, { %s }," % (q(c["fb_ref"]), q(c["tx_ref"])),
               "      {   /* DRAM pin of FB_DATA_0..63 */", row(flat(c["fb_pin"])) + " },",
               "      {   /* DRAM pin of TEX_DATA_<group>_0..15 */", row(flat(c["tx_pin"])) + " } },"]
@@ -139,5 +146,5 @@ def c_table(W):
 if __name__ == "__main__":
     W = load_all()
     for c in W["cards"]:
-        n = sum(1 for r in c["line"].values() if r["reading"] in ("number", "confirmed"))
-        print("%-10s OK: 128 lines, FB %s, TEX %s, %d measured" % (c["id"], c["fb_ref"], c["tx_ref"], n))
+        print("%-10s OK: 128 lines, FB %s, TEX %s, %d measured, traced = %d"
+              % (c["id"], c["fb_ref"], c["tx_ref"], c["measured"], c["traced"]))

@@ -9,6 +9,7 @@ folder opens a menu with preview, publish and undo. Settings are in `site.json`,
 | File | What it is |
 |---|---|
 | `index.html` | The page, with its styles and script inside |
+| `picture-test.html` | The nine tested cards and their picture. Its numbers are measured from screenshots and sit in the script |
 | `boardview.html` | The board view. **Generated, don't edit it here:** `docs/boardview/build.py` writes it |
 | `assets/` | Logo, screenshots and the Archivo font (SIL Open Font License) |
 

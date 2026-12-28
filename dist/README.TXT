@@ -70,8 +70,7 @@ This card (C)
 -------------
 Card wiring: tell MOJO2 which card you have, and it calls the chips by the
 names printed on the board. It knows the 3dfx reference card (600-0012-04)
-and the Diamond Monster 3D. The names on the Monster 3D are not confirmed
-yet and carry a "?". For any other card leave it at "not chosen".
+and the Diamond Monster 3D. For any other card leave it at "not chosen".
 
 What you have already tried: tick the chips you replaced and the pins you
 reflowed, and note what freeze spray did. MOJO2 takes it into account and

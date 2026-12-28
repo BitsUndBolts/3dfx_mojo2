@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nine Voodoo cards, two kinds of picture - MOJO2</title>
+<meta name="description" content="I tested nine 3dfx Voodoo Graphics cards with MOJO2 and compared their picture. Two were perfectly clean, seven had faint lines. The difference is one chip.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F9BC0B">
+<link rel="canonical" href="https://mojo2.bitsundbolts.com/picture-test.html">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://mojo2.bitsundbolts.com/picture-test.html">
+<meta property="og:title" content="Nine Voodoo cards, two kinds of picture">
+<meta property="og:description" content="Two were perfectly clean, seven had faint lines. The difference is one chip.">
+<meta property="og:image" content="https://mojo2.bitsundbolts.com/assets/card-8.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-110 -110 220 220'%3E%3Cpath fill='%2300478F' d='M109 27 62 33 72 64 40 58 39 102 8 70-11 91-25 66-64 92-52 46-89 47-68 17-90 0-68-17-97-51-52-46-56-81-25-66-14-111 8-70 33-88 40-58 80-71 62-33 98-24Z'/%3E%3Cpath fill='%23fff' stroke='%23F9BC0B' stroke-width='14' d='M88 0 63 16 67 35 49 43 48 70 23 61 9 72-8 65-31 82-37 54-59 53-58 30-68 17-65 0-84-21-58-30-58-51-37-54-31-82-8-65 9-73 23-61 48-69 49-43 70-37 63-16Z'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Archivo;src:url(assets/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+/* the same look as index.html; --ics and --ti are the two RAMDACs in all charts */
+:root{--yellow:#F9BC0B;--blue:#00478F;--teal:#00766B;--ink:#001D3D;--soft:#3C5268;--rule:#C6D5D9;--paper:#fff;--mist:#E9F1F2;
+  --ics:#C8261B;--ti:#008573;--wide:min(1180px,100% - 2*clamp(18px,4vw,48px))}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.6 Archivo,"Segoe UI",Arial,sans-serif}
+h1,h2,h3{font-stretch:125%;font-weight:800;letter-spacing:-.02em;line-height:1.06;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.1rem,4.7vw,3.9rem);max-width:17ch}
+h2{font-size:clamp(1.65rem,3.3vw,2.6rem);max-width:24ch}
+h3{font-size:1.25rem;line-height:1.2;letter-spacing:-.01em}
+p{margin:0 0 1em;max-width:62ch;text-wrap:pretty}
+p:last-child{margin-bottom:0}
+a{color:var(--blue);text-underline-offset:.18em;text-decoration-thickness:.08em}
+a:hover{text-decoration-thickness:.16em}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+img{max-width:100%;height:auto;display:block}
+figure{margin:0}
+figcaption{margin-top:.6em;font-size:.95rem;color:var(--soft);max-width:62ch}
+code{font:600 .95em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.w{width:var(--wide);margin-inline:auto}
+.lead{font-size:clamp(1.125rem,1.6vw,1.3rem);line-height:1.5}
+.skip{position:absolute;left:-999px}
+.skip:focus{left:12px;top:12px;background:#fff;padding:10px 14px;z-index:9}
+.hero{background:var(--yellow)}
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px;padding:18px 0;font-weight:600}
+.bar a{color:var(--ink)}
+.hero-in{padding:clamp(20px,4vw,48px) 0 clamp(44px,6vw,80px)}
+.hero .lead{margin:1.1em 0 0;max-width:54ch}
+section{padding:clamp(48px,6.5vw,88px) 0}
+section.alt{background:var(--mist)}
+h2+p{margin-top:.9em}
+
+.key{display:inline-block;width:.8em;height:.8em;margin-right:.4em;background:var(--c);vertical-align:-.04em}
+.ics{--c:var(--ics)}.ti{--c:var(--ti)}.l800{--c:#1F6FB5}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,3vw,40px);margin-top:clamp(24px,3vw,40px)}
+.pair img{width:100%;image-rendering:pixelated}
+.pair h3{margin-bottom:.6em}
+.note{font-size:.95rem;color:var(--soft);margin-top:1.2em}
+
+.chart{margin-top:clamp(28px,4vw,52px)}
+.chart h3{margin-bottom:.35em}
+.legend{display:flex;flex-wrap:wrap;gap:.3em 1.4em;font-size:.95rem;margin-bottom:.6em}
+.plot{position:relative;touch-action:pan-y}
+.plot svg{display:block;width:100%;height:auto;overflow:visible}
+.plot text{font:400 13px Archivo,Arial,sans-serif;fill:var(--soft)}
+.plot .grid{stroke:var(--rule);stroke-width:1;vector-effect:non-scaling-stroke}
+.plot .zero{stroke:#7E93A0;stroke-width:1;vector-effect:non-scaling-stroke}
+.plot .line{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.plot .cross{stroke:var(--ink);stroke-width:1;vector-effect:non-scaling-stroke;visibility:hidden}
+.tip{position:absolute;top:0;background:var(--ink);color:#fff;font-size:.88rem;line-height:1.4;padding:.5em .75em;pointer-events:none;visibility:hidden;white-space:nowrap;z-index:2}
+.tip b{font-variant-numeric:tabular-nums}
+.tip i{display:inline-block;width:14px;height:3px;background:var(--c);margin-right:.5em;vertical-align:.25em}
+.tip .ics{--c:#FF8A7E}.tip .ti{--c:#5FD3BF}.tip .l800{--c:#8CC4F5}
+.nine{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,2.4vw,34px) clamp(16px,2.4vw,34px);margin-top:clamp(22px,3vw,38px)}
+.nine h3{font-size:1rem;font-stretch:100%;font-weight:700;letter-spacing:0;margin-bottom:.3em}
+.nine h3 span{font-weight:400;color:var(--soft)}
+
+.bars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.55em 1em;align-items:center;margin-top:1.2em;max-width:820px}
+.bars .n{font-weight:600}
+.bars .n small{font-weight:400;color:var(--soft);font-size:.92rem}
+.bars .t{display:flex;align-items:center;gap:.6em}
+.bars .t i{display:block;height:20px;width:calc(var(--v)*(100% - 3.6em));background:var(--c);border-radius:0 4px 4px 0}
+.bars .t:hover i{filter:brightness(1.15)}
+.bars b{font-variant-numeric:tabular-nums}
+
+.scroll{overflow-x:auto;margin-top:clamp(26px,3.4vw,44px)}
+table{border-collapse:collapse;width:100%;min-width:860px;line-height:1.35}
+caption{text-align:left;font-stretch:125%;font-weight:800;font-size:1.25rem;letter-spacing:-.01em;padding-bottom:.7em}
+th,td{text-align:left;padding:.65em .9em .65em 0;border-top:1px solid var(--rule);vertical-align:top}
+thead th{border-top:0;border-bottom:2px solid var(--ink);font-weight:700;vertical-align:bottom}
+tbody th{font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.clean{background:#D9EEEA}
+table.small{min-width:0;max-width:640px}
+.scroll:focus-visible{outline-offset:6px}
+
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(26px,3vw,44px);margin-top:clamp(26px,3.4vw,44px)}
+.cards h3{padding-top:.8em;border-top:6px solid var(--c);margin-bottom:.5em}
+.cards p{margin-bottom:.6em}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,5vw,72px);align-items:start}
+.two h2{margin-bottom:.7em}
+.photos{display:grid;gap:18px}
+.limits{margin:0;padding-left:1.1em;max-width:62ch}
+.limits li{margin-bottom:.5em}
+.limits li::marker{color:var(--teal)}
+footer{padding:34px 0 48px;font-size:.94rem;color:#2B4157}
+footer p{max-width:88ch}
+@media(max-width:860px){.pair,.two{grid-template-columns:minmax(0,1fr)}.nine,.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.nine,.cards{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="hero">
+  <div class="w">
+    <nav class="bar" aria-label="Links">
+      <a href="./">MOJO2, the test program</a>
+      <a href="https://www.youtube.com/@bitsundbolts">Bits und Bolts on YouTube</a>
+    </nav>
+    <div class="hero-in">
+      <h1>Nine Voodoo cards, two kinds of picture</h1>
+      <p class="lead">I put nine Voodoo Graphics cards into the same PC, one after the other. Two of them have a perfectly clean picture. The other seven show faint lines that move. The difference is one chip, and a converter that makes it visible. Two settings on the converter fix it.</p>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section aria-labelledby="h-same">
+  <div class="w">
+    <h2 id="h-same">Same board, different RAMDAC</h2>
+    <p class="lead">The RAMDAC is the chip that turns the picture into a signal for the monitor. On these cards it comes from one of two makers: ICS or Texas Instruments (TI).</p>
+    <p>Cards 8 and 9 are my best comparison. They are the same board, only the RAMDAC is different. Both show the same grey test picture here.</p>
+    <div class="pair">
+      <figure><h3><span class="key ti"></span>Card 8, TI TVP3409</h3><img src="assets/ramp-ti.webp" width="1066" height="279" alt="Grey ramp from dark to light, even and without lines."></figure>
+      <figure><h3><span class="key ics"></span>Card 9, ICS5342</h3><img src="assets/ramp-ics.webp" width="1066" height="279" alt="The same grey ramp with many horizontal lines. They are strongest at two places."></figure>
+    </div>
+    <p class="note">I made the lines nine times stronger here, in both pictures. On a real screen they are faint, but you do see them.</p>
+
+    <div class="chart">
+      <h3>The noise repeats</h3>
+      <p>I expected random noise. But on the card with the ICS chip, the brightness goes up and down about every 200 pixels. On the TI card there is almost nothing.</p>
+      <div class="legend"><span><span class="key ics"></span>Card 9, ICS5342</span><span><span class="key ti"></span>Card 8, TI TVP3409</span></div>
+      <div class="plot" id="big" tabindex="0" role="img" aria-label="Line chart of the noise along one screen line. Card 9 has peaks near pixel 135, 338 and 537. Card 8 stays close to zero."></div>
+      <p class="note">Left to right is one line of the picture. Up and down is how much the brightness changes from one line to the next, in percent.</p>
+    </div>
+  </div>
+</section>
+
+<section class="alt" aria-labelledby="h-nine">
+  <div class="w">
+    <h2 id="h-nine">All seven ICS cards do it</h2>
+    <p class="lead">This is the same chart for every card. The peaks sit at different places, but the distance is always about 200 pixels.</p>
+    <p>When I saw this, I thought that something on the card repeats in this rhythm. That was wrong. The next part shows where it really comes from.</p>
+    <div class="legend" style="margin-top:1.4em"><span><span class="key ics"></span>ICS5342</span><span><span class="key ti"></span>TI TVP3409</span></div>
+    <div class="nine" id="nine"></div>
+  </div>
+</section>
+
+<section aria-labelledby="h-wave">
+  <div class="w">
+    <h2 id="h-wave">The wave comes from the converter</h2>
+    <p class="lead">I don’t have a VGA monitor. An OSSC converter measures the signal and turns it into HDMI. That is where the wave appears.</p>
+    <p>The ICS chip lets a little of its clock leak into the picture. This leak is far too fast to see. The TI chip leaks much less.</p>
+    <p>3dfx’s code makes each line 802 pixels long. The standard is 800, and my converter measures 800 times per line. So it drifts a little along each line. The fast leak turns into a slow wave.</p>
+    <p>I tested this on card 9. I showed a plain grey screen and changed only the length of the line.</p>
+    <div class="pair">
+      <figure><h3><span class="key ics"></span>802 pixels, the normal setting</h3><img src="assets/line-802.webp" width="1260" height="400" loading="lazy" alt="Grey screen with four broad dark and bright waves per line and many fine horizontal lines at their edges."></figure>
+      <figure><h3><span class="key l800"></span>800 pixels</h3><img src="assets/line-800.webp" width="1260" height="400" loading="lazy" alt="The same grey screen. The waves are gone. Fine horizontal lines are left."></figure>
+    </div>
+    <p class="note">The contrast is six times stronger here, in both pictures.</p>
+    <div class="chart">
+      <h3>The same card, only two pixels less per line</h3>
+      <div class="legend"><span><span class="key ics"></span>802 pixels</span><span><span class="key l800"></span>800 pixels</span></div>
+      <div class="plot" id="wave" tabindex="0" role="img" aria-label="Line chart of the brightness along the line. With 802 pixels it swings by about 4 percent up and down. With 800 pixels it is almost flat."></div>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Table with the calculated and measured number of waves">
+      <table class="small">
+        <caption>The calculation fits</caption>
+        <thead><tr><th scope="col">Pixels per line</th><th scope="col" class="num">Waves per line, calculated</th><th scope="col" class="num">Measured</th></tr></thead>
+        <tbody>
+          <tr class="clean"><th scope="row">800</th><td class="num">0</td><td class="num">none</td></tr>
+          <tr><th scope="row">801</th><td class="num">2</td><td class="num">2.00</td></tr>
+          <tr><th scope="row">802</th><td class="num">4</td><td class="num">4.01</td></tr>
+          <tr><th scope="row">803</th><td class="num">6</td><td class="num">6.01</td></tr>
+          <tr><th scope="row">804</th><td class="num">8</td><td class="num">8.01</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="chart">
+      <h3>One more setting for the fine lines</h3>
+      <p>With 800 pixels the wave was gone, but fine lines were left. They were strongest where the wave had been steep. So the converter had to measure at a better moment.</p>
+      <p>My converter is an OSSC. It has a setting for exactly this, called sampling phase. I changed it from 180 to 67 degrees, and the lines were almost gone.</p>
+    </div>
+    <div class="pair">
+      <figure><h3>Sampling phase 180</h3><img src="assets/line-800.webp" width="1260" height="400" loading="lazy" alt="Grey screen with many fine horizontal lines."></figure>
+      <figure><h3>Sampling phase 67</h3><img src="assets/line-800-67.webp" width="1260" height="400" loading="lazy" alt="The same grey screen, now nearly even."></figure>
+    </div>
+    <p class="note">Card 9 with 800 pixels per line. The contrast is six times stronger here, too. The lines went from 0.58% to 0.16%. The best value can be different on your card.</p>
+    <div class="chart">
+      <h3>The better way: leave the card alone</h3>
+      <p>Games use 3dfx’s 802 pixels, so I didn’t want to change the card. I set the OSSC to 802 samples per line instead. Then I looked for the best sampling phase again.</p>
+      <p>This is card 9, the one with the strongest lines. Now it is as clean as the two TI cards.</p>
+    </div>
+    <div class="pair">
+      <figure><h3>Converter at 800</h3><img src="assets/ramp-ics.webp" width="1066" height="279" loading="lazy" alt="Grey ramp of card 9 with many horizontal lines."></figure>
+      <figure><h3>Converter at 802, best phase</h3><img src="assets/ramp-ics-802.webp" width="1066" height="279" loading="lazy" alt="The same grey ramp of card 9, now even and almost without lines."></figure>
+    </div>
+    <p class="note">Card 9, nothing changed on the card. The lines are nine times stronger here, in both pictures. They went from 0.45% to 0.13%, and the strongest line from 5.0% to 1.2%.</p>
+    <p>On an OSSC the setting is called H. samplerate. You find it under Adv. timing, in the 640x480 mode. The 802 comes from 3dfx’s code for 640x480 at 60 Hz. Other modes need other numbers.</p>
+    <div class="chart">
+      <h3>Another card, another phase</h3>
+      <p>Then I tried card 1, a Monster 3D. With the phase of card 9 it was noisy. With its own phase it is clean, too. Its lines went from 0.27% to 0.09%.</p>
+      <p>The best picture for this is number 3 in MOJO2’s test pictures (V), the ramps. Change the phase until the lines are gone.</p>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Table with the clean sampling phases">
+      <table class="small">
+        <caption>Clean phases I found by eye</caption>
+        <thead><tr><th scope="col">Card</th><th scope="col">Sampling phase</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1. Monster 3D with sockets</th><td>123 and 326 degrees</td></tr>
+          <tr><th scope="row">9. Reference layout</th><td>270 degrees</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+<section class="alt" aria-labelledby="h-num">
+  <div class="w">
+    <h2 id="h-num">How strong are the lines?</h2>
+    <p class="lead">I measured them in the grey test picture of each card. Smaller is better.</p>
+    <p>All cards were measured before I knew the fix, with the converter at 800.</p>
+    <div class="bars" id="bars" role="img" aria-label="Bar chart of the line strength. The values are in the table below."></div>
+    <p class="note">In percent of the brightness. The rest that is left on the two TI cards is mostly fine pixel noise and no lines.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Table with the results of all nine cards">
+      <table>
+        <caption>All results</caption>
+        <thead><tr><th scope="col">Card</th><th scope="col">RAMDAC</th><th scope="col">MOJO2 tests</th><th scope="col" class="num">My rating</th><th scope="col" class="num">Lines</th><th scope="col" class="num">Strongest line</th><th scope="col" class="num">Brightness</th><th scope="col" class="num">Red dots</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="note">My rating is from 1 to 10. I gave it by eye, before I saw the numbers. Brightness is the level in the middle of the grey ramp, on a scale up to 255. The red dots are explained further down.</p>
+  </div>
+</section>
+<section aria-labelledby="h-cards">
+  <div class="w">
+    <h2 id="h-cards">The nine cards</h2>
+    <div class="cards">
+      <article class="ics"><h3>1. Monster 3D with sockets</h3><p>A Diamond Monster 3D. Its texture memory sits in sockets, so I can swap the chips easily.</p></article>
+      <article class="ti"><h3>2. Reference layout</h3><p>The board says EV-3DFX-4. It was the first card with a TI RAMDAC I tested, and the first really clean picture.</p></article>
+      <article class="ics"><h3>3. Monster 3D, the bright one</h3><p>Its picture is about 30% brighter than the others. I don’t know why yet. The brightness hides the lines a little.</p></article>
+      <article class="ics"><h3>4. Monster 3D, corroded</h3><p>The card I wrote MOJO2 for. It works again after two repairs. Red is a bit weak, so white looks slightly blue.</p></article>
+      <article class="ics"><h3>5. 3dfx reference board</h3><p>Board number 600-0012-04. It had two memory pins that touched each other. This card isn’t mine and goes back to its owner.</p></article>
+      <article class="ics"><h3>6. Orchid Righteous 3D</h3><p>Completely original. It has its own board layout and switches the picture with relays. You can hear them click.</p></article>
+      <article class="ics"><h3>7. Monster 3D, repaired pins</h3><p>The pins of its FBI chip were badly damaged. All of them work again. It has the second strongest lines.</p></article>
+      <article class="ti"><h3>8. Reference layout, broken</h3><p>The cleanest picture of all nine. But its textures were broken, and MOJO2 found out why. The story is below.</p></article>
+      <article class="ics"><h3>9. Reference layout</h3><p>The same board as card 8, with the other RAMDAC. It works perfectly, but it had the strongest lines. With the right converter settings they are gone.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="alt" aria-labelledby="h-ra">
+  <div class="w two">
+    <div>
+      <h2 id="h-ra">One bad resistor</h2>
+      <p>Card 8 had never been tested before. MOJO2 found 17 million wrong texture pixels in one minute.</p>
+      <p>At a slow clock everything was fine. At full speed, two memory chips failed, and always the same half of their data. These two halves share one single line. So the line had to be too slow.</p>
+      <p>MOJO2 named the line and its pins, and I followed it with a multimeter. It runs through a tiny resistor network called RA96. The resistor should have 47 ohms. It had 1,300.</p>
+      <p>I keep this card broken on purpose. A real fault is the best test for MOJO2.</p>
+    </div>
+    <div class="photos">
+      <figure><img src="assets/card-8.webp" width="1160" height="697" loading="lazy" alt="Card 8 from the front. RA96 is at the top, above the TMU chip."></figure>
+      <figure><img src="assets/ra96.webp" width="810" height="630" loading="lazy" alt="Close-up of RA96, a small black part with four resistors, marked 470."><figcaption>RA96 has four resistors. The second from the left is the bad one. The marking 470 means 47 ohms.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-dots">
+  <div class="w two">
+    <h2 id="h-dots">Red dots are something else</h2>
+    <div>
+      <p>Some cards show red dots to the left of bright vertical lines. Cards 2 and 7 have thousands of them. This has nothing to do with the RAMDAC type.</p>
+      <p>The dots come from a clock setting between the FBI chip and the RAMDAC. On card 7, 3dfx’s normal setting is right at the limit. One step lower removed every single dot. I haven’t checked the other cards yet.</p>
+      <p>You can try it in MOJO2’s test pictures (V). Choose the grid (5) and change the video clock (O).</p>
+      <p>For DOS games there is a setting, too: <code>SET SST_VOUT_CLKDEL=1</code>. I haven’t tested it in a game yet.</p>
+    </div>
+  </div>
+</section>
+
+<section class="alt" aria-labelledby="h-how">
+  <div class="w two">
+    <h2 id="h-how">How I measured, and what I don’t know</h2>
+    <div>
+      <p>Every card ran in the same PC, with the same cables. MOJO2 tested it first and then showed its test pictures. I saved them as screenshots, and a small program measured the lines.</p>
+      <ul class="limits">
+        <li>Nine cards are not many. Yours can be different.</li>
+        <li>The numbers compare these cards with each other. They depend on my cables and my converter.</li>
+        <li>On an old tube monitor you may not see any of this. I don’t have one to check.</li>
+        <li>I don’t know why the ICS chip leaks more than the TI chip.</li>
+        <li>A card with lines is not broken. All seven work fine.</li>
+        <li>I tested the fix on cards 1 and 9 only, and not in a game yet.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="w">
+    <p>Tested by Alex from <a href="https://www.youtube.com/@bitsundbolts">Bits und Bolts</a>, together with Claude (Anthropic).</p>
+    <p>This is a hobby project and not affiliated with 3dfx, NVIDIA, Diamond Multimedia, Orchid, ICS, Texas Instruments or any other manufacturer.</p>
+  </div>
+</footer>
+
+<script>
+/* Measured from screenshots. wave = [pixel in the line, change in percent] */
+const DATA = {"1":{"lines":0.27,"largest":2.8,"drift":1.9,"level":84,"red":99,"dots":0,"wave":[[104,-0.099],[108,-0.206],[112,-0.485],[116,-0.4],[120,-0.131],[124,0.006],[128,0.042],[132,0.104],[136,0.143],[140,0.11],[144,0.263],[148,0.489],[152,0.656],[156,0.985],[160,1.038],[164,0.893],[168,0.771],[172,0.745],[176,0.682],[180,0.53],[184,0.303],[188,0.072],[192,0.145],[196,0.192],[200,0.127],[204,0.045],[208,0.04],[212,0.109],[216,0.097],[220,0.072],[224,0.036],[228,-0.153],[232,-0.23],[236,-0.182],[240,-0.169],[244,-0.152],[248,-0.195],[252,-0.281],[256,-0.211],[260,-0.264],[264,-0.294],[268,-0.366],[272,-0.435],[276,-0.477],[280,-0.453],[284,-0.448],[288,-0.463],[292,-0.386],[296,-0.299],[300,-0.301],[304,-0.33],[308,-0.385],[312,-0.427],[316,-0.411],[320,-0.273],[324,-0.26],[328,-0.202],[332,-0.093],[336,-0.057],[340,0.137],[344,0.428],[348,0.602],[352,0.728],[356,0.699],[360,0.685],[364,0.735],[368,0.724],[372,0.646],[376,0.578],[380,0.46],[384,0.368],[388,0.361],[392,0.372],[396,0.359],[400,0.287],[404,0.166],[408,0.11],[412,0.087],[416,0.022],[420,0.01],[424,-0.045],[428,-0.084],[432,-0.107],[436,-0.173],[440,-0.216],[444,-0.266],[448,-0.291],[452,-0.34],[456,-0.336],[460,-0.364],[464,-0.408],[468,-0.365],[472,-0.322],[476,-0.304],[480,-0.311],[484,-0.335],[488,-0.356],[492,-0.361],[496,-0.449],[500,-0.431],[504,-0.353],[508,-0.39],[512,-0.401],[516,-0.329],[520,-0.252],[524,-0.239],[528,-0.167],[532,-0.018],[536,0.135],[540,0.208],[544,0.304],[548,0.455],[552,0.648],[556,0.766],[560,0.778],[564,0.767],[568,0.738],[572,0.724],[576,0.678],[580,0.586],[584,0.489],[588,0.405],[592,0.348],[596,0.297],[600,0.25],[604,0.209],[608,0.152],[612,0.114],[616,0.067]]},"2":{"lines":0.16,"largest":0.9,"drift":0.1,"level":80,"red":95,"dots":3521,"wave":[[104,0.304],[108,0.391],[112,0.157],[116,0.001],[120,-0.08],[124,-0.105],[128,-0.081],[132,0.099],[136,0.112],[140,0.06],[144,-0.0],[148,-0.161],[152,-0.379],[156,-0.226],[160,0.16],[164,0.29],[168,0.141],[172,-0.049],[176,-0.069],[180,-0.08],[184,-0.112],[188,0.016],[192,0.076],[196,0.164],[200,0.16],[204,-0.001],[208,-0.024],[212,-0.057],[216,-0.052],[220,-0.072],[224,-0.075],[228,0.035],[232,0.068],[236,0.041],[240,-0.094],[244,-0.166],[248,-0.14],[252,-0.071],[256,-0.0],[260,0.001],[264,-0.049],[268,-0.124],[272,-0.082],[276,-0.051],[280,-0.009],[284,0.119],[288,0.341],[292,0.408],[296,0.231],[300,-0.044],[304,-0.159],[308,-0.128],[312,-0.035],[316,-0.006],[320,0.017],[324,0.093],[328,0.078],[332,-0.067],[336,-0.198],[340,-0.166],[344,-0.031],[348,0.077],[352,0.072],[356,-0.035],[360,-0.103],[364,-0.164],[368,-0.167],[372,-0.111],[376,-0.03],[380,0.121],[384,0.253],[388,0.164],[392,0.014],[396,-0.045],[400,-0.034],[404,-0.025],[408,-0.024],[412,-0.004],[416,0.05],[420,0.066],[424,0.03],[428,-0.024],[432,-0.014],[436,0.018],[440,0.051],[444,0.096],[448,0.106],[452,0.034],[456,-0.046],[460,-0.098],[464,-0.097],[468,-0.044],[472,0.044],[476,0.106],[480,0.077],[484,0.005],[488,-0.032],[492,-0.055],[496,-0.014],[500,0.042],[504,0.076],[508,0.095],[512,0.07],[516,0.009],[520,-0.037],[524,-0.044],[528,-0.013],[532,0.011],[536,0.044],[540,0.035],[544,-0.022],[548,-0.085],[552,-0.109],[556,-0.096],[560,-0.056],[564,0.032],[568,0.1],[572,0.08],[576,0.024],[580,-0.017],[584,-0.037],[588,-0.021],[592,-0.005],[596,0.022],[600,0.049],[604,0.063],[608,0.027],[612,-0.073],[616,-0.121],[620,-0.069],[624,0.01],[628,0.063]]},"3":{"lines":0.28,"largest":2.8,"drift":0.0,"level":107,"red":95,"dots":4,"wave":[[104,-0.4],[108,-0.426],[112,-0.084],[116,0.013],[120,-0.205],[124,-0.438],[128,-0.437],[132,-0.316],[136,-0.096],[140,0.228],[144,0.818],[148,1.075],[152,0.848],[156,0.83],[160,0.944],[164,0.791],[168,0.719],[172,0.733],[176,0.658],[180,0.512],[184,0.491],[188,0.486],[192,0.43],[196,0.371],[200,0.359],[204,0.331],[208,0.227],[212,0.194],[216,0.162],[220,0.095],[224,0.004],[228,-0.182],[232,-0.274],[236,-0.279],[240,-0.282],[244,-0.308],[248,-0.341],[252,-0.374],[256,-0.415],[260,-0.395],[264,-0.403],[268,-0.44],[272,-0.485],[276,-0.51],[280,-0.424],[284,-0.245],[288,-0.229],[292,-0.214],[296,-0.2],[300,-0.259],[304,-0.334],[308,-0.49],[312,-0.553],[316,-0.558],[320,-0.441],[324,-0.381],[328,-0.235],[332,-0.114],[336,-0.092],[340,0.033],[344,0.223],[348,0.396],[352,0.543],[356,0.656],[360,0.748],[364,0.751],[368,0.77],[372,0.755],[376,0.749],[380,0.72],[384,0.651],[388,0.632],[392,0.6],[396,0.541],[400,0.428],[404,0.324],[408,0.248],[412,0.195],[416,0.156],[420,0.141],[424,0.064],[428,-0.058],[432,-0.117],[436,-0.154],[440,-0.237],[444,-0.29],[448,-0.334],[452,-0.372],[456,-0.409],[460,-0.44],[464,-0.491],[468,-0.476],[472,-0.496],[476,-0.492],[480,-0.424],[484,-0.362],[488,-0.356],[492,-0.38],[496,-0.415],[500,-0.446],[504,-0.463],[508,-0.464],[512,-0.473],[516,-0.473],[520,-0.422],[524,-0.372],[528,-0.287],[532,-0.145],[536,-0.037]]},"4":{"lines":0.28,"largest":3.2,"drift":2.2,"level":86,"red":86,"dots":646,"wave":[[104,0.064],[108,0.273],[112,0.621],[116,0.643],[120,0.605],[124,0.659],[128,0.634],[132,0.67],[136,0.692],[140,0.737],[144,0.538],[148,0.375],[152,0.473],[156,0.702],[160,0.763],[164,0.374],[168,0.213],[172,0.317],[176,0.366],[180,0.32],[184,0.189],[188,0.113],[192,0.069],[196,-0.017],[200,-0.067],[204,-0.165],[208,-0.287],[212,-0.432],[216,-0.449],[220,-0.344],[224,-0.359],[228,-0.452],[232,-0.446],[236,-0.474],[240,-0.386],[244,-0.229],[248,-0.228],[252,-0.323],[256,-0.254],[260,-0.288],[264,-0.389],[268,-0.378],[272,-0.334],[276,-0.387],[280,-0.346],[284,-0.472],[288,-0.566],[292,-0.535],[296,-0.459],[300,-0.235],[304,-0.032],[308,-0.078],[312,-0.087],[316,0.028],[320,0.164],[324,0.308],[328,0.467],[332,0.584],[336,0.667],[340,0.73],[344,0.767],[348,0.721],[352,0.698],[356,0.74],[360,0.718],[364,0.639],[368,0.625],[372,0.594],[376,0.47],[380,0.369],[384,0.304],[388,0.165],[392,0.04],[396,-0.003],[400,0.023],[404,0.05],[408,-0.04],[412,-0.191],[416,-0.293],[420,-0.36],[424,-0.451],[428,-0.46],[432,-0.473],[436,-0.514],[440,-0.431],[444,-0.35],[448,-0.364],[452,-0.328],[456,-0.315],[460,-0.377],[464,-0.368],[468,-0.461],[472,-0.56],[476,-0.581],[480,-0.53],[484,-0.54],[488,-0.518],[492,-0.397],[496,-0.293],[500,-0.196],[504,-0.074],[508,-0.015],[512,0.027],[516,0.086],[520,0.188],[524,0.31],[528,0.413],[532,0.544],[536,0.629],[540,0.742],[544,0.835],[548,0.857],[552,0.846],[556,0.82],[560,0.789],[564,0.713],[568,0.631],[572,0.552],[576,0.446],[580,0.28],[584,0.162],[588,0.083],[592,0.062],[596,0.065],[600,0.039],[604,-0.053],[608,-0.13],[612,-0.216],[616,-0.212],[625,-0.19]]},"5":{"lines":0.34,"largest":3.0,"drift":3.7,"level":80,"red":96,"dots":587,"wave":[[104,0.08],[108,-0.241],[112,-0.241],[116,-0.196],[120,-0.012],[124,0.338],[128,0.545],[132,0.698],[136,0.962],[140,0.913],[144,0.553],[148,0.254],[152,0.019],[156,0.024],[160,0.015],[164,-0.02],[168,0.003],[172,-0.061],[176,-0.16],[180,-0.256],[184,-0.337],[188,-0.347],[192,-0.303],[196,-0.319],[200,-0.182],[204,-0.162],[208,-0.401],[212,-0.658],[216,-0.695],[220,-0.588],[224,-0.493],[228,-0.383],[232,-0.319],[236,-0.233],[240,-0.27],[244,-0.362],[248,-0.425],[252,-0.431],[256,-0.251],[260,-0.142],[264,-0.311],[268,-0.334],[272,-0.333],[276,-0.298],[280,-0.152],[284,0.109],[288,0.342],[292,0.535],[296,0.642],[300,0.676],[304,0.636],[308,0.534],[312,0.478],[316,0.527],[320,0.568],[324,0.512],[328,0.481],[332,0.6],[336,0.675],[340,0.639],[344,0.491],[348,0.336],[352,0.215],[356,0.135],[360,0.062],[364,-0.007],[368,-0.061],[372,-0.136],[376,-0.152],[380,-0.181],[384,-0.2],[388,-0.229],[392,-0.282],[396,-0.328],[400,-0.366],[404,-0.448],[408,-0.457],[412,-0.427],[416,-0.441],[420,-0.425],[424,-0.38],[428,-0.352],[432,-0.374],[436,-0.412],[440,-0.383],[444,-0.347],[448,-0.294],[452,-0.277],[456,-0.358],[460,-0.441],[464,-0.452],[468,-0.358],[472,-0.342],[476,-0.28],[480,-0.086],[484,0.083],[488,0.23],[492,0.321],[496,0.461],[500,0.531],[504,0.548],[508,0.615],[512,0.647],[516,0.74],[520,0.742],[524,0.778],[528,0.787],[532,0.736],[536,0.672],[540,0.583],[544,0.481],[548,0.404],[552,0.35],[556,0.232],[560,0.142],[564,0.054],[568,-0.034],[572,-0.091],[576,-0.162],[580,-0.269],[584,-0.337],[588,-0.351],[592,-0.385],[596,-0.404],[600,-0.405],[604,-0.412],[608,-0.449],[612,-0.542],[616,-0.627],[620,-0.602],[624,-0.572],[628,-0.505]]},"6":{"lines":0.27,"largest":3.0,"drift":2.0,"level":90,"red":97,"dots":0,"wave":[[104,-0.085],[108,0.046],[112,-0.3],[116,-0.462],[120,-0.194],[124,0.001],[128,0.063],[132,0.066],[136,-0.018],[140,-0.394],[144,-0.551],[148,0.014],[152,0.396],[156,0.477],[160,0.508],[164,0.72],[168,0.831],[172,0.697],[176,0.571],[180,0.665],[184,0.727],[188,0.866],[192,0.9],[196,0.734],[200,0.516],[204,0.372],[208,0.339],[212,0.256],[216,0.309],[220,0.373],[224,0.409],[228,0.313],[232,0.163],[236,0.092],[240,-0.0],[244,-0.057],[248,-0.051],[252,-0.103],[256,-0.109],[260,-0.068],[264,-0.065],[268,-0.213],[272,-0.339],[276,-0.418],[280,-0.423],[284,-0.368],[288,-0.34],[292,-0.285],[296,-0.287],[300,-0.331],[304,-0.384],[308,-0.444],[312,-0.357],[316,-0.218],[320,-0.162],[324,-0.173],[328,-0.191],[332,-0.192],[336,-0.223],[340,-0.267],[344,-0.243],[348,-0.239],[352,-0.247],[356,-0.184],[360,-0.099],[364,-0.012],[368,0.101],[372,0.265],[376,0.438],[380,0.494],[384,0.577],[388,0.7],[392,0.812],[396,0.683],[400,0.526],[404,0.528],[408,0.558],[412,0.511],[416,0.49],[420,0.456],[424,0.343],[428,0.243],[432,0.203],[436,0.187],[440,0.148],[444,0.088],[448,0.018],[452,-0.047],[456,-0.119],[460,-0.186],[464,-0.25],[468,-0.301],[472,-0.312],[476,-0.309],[480,-0.305],[484,-0.35],[488,-0.37],[492,-0.376],[496,-0.407],[500,-0.391],[504,-0.314],[508,-0.265],[512,-0.278],[516,-0.337],[520,-0.346],[524,-0.348],[528,-0.377],[532,-0.38],[536,-0.379],[540,-0.365],[544,-0.353],[548,-0.379],[552,-0.355],[556,-0.264],[560,-0.128],[564,0.021],[568,0.133],[572,0.321],[576,0.471],[580,0.583],[584,0.62],[588,0.657],[592,0.747],[596,0.774],[600,0.707],[604,0.601]]},"7":{"lines":0.41,"largest":5.0,"drift":2.7,"level":77,"red":88,"dots":2871,"wave":[[110,-0.542],[114,-0.984],[118,-1.024],[122,-0.917],[126,-0.776],[130,-0.768],[134,-0.486],[138,-0.162],[142,0.02],[146,0.056],[150,0.316],[154,0.457],[158,0.724],[162,0.928],[166,1.033],[170,1.077],[174,0.987],[178,0.979],[182,0.969],[186,0.924],[190,0.796],[194,0.76],[198,0.805],[202,0.819],[206,0.653],[210,0.51],[214,0.38],[218,0.343],[222,0.256],[226,0.152],[230,0.031],[234,0.001],[238,0.013],[242,-0.081],[246,-0.071],[250,-0.038],[254,-0.193],[258,-0.295],[262,-0.379],[266,-0.482],[270,-0.512],[274,-0.543],[278,-0.608],[282,-0.651],[286,-0.568],[290,-0.476],[294,-0.388],[298,-0.4],[302,-0.411],[306,-0.515],[310,-0.558],[314,-0.612],[318,-0.592],[322,-0.602],[326,-0.558],[330,-0.47],[334,-0.32],[338,-0.203],[342,-0.152],[346,0.094],[350,0.197],[354,0.25],[358,0.33],[362,0.459],[366,0.654],[370,0.777],[374,0.856],[378,0.913],[382,0.927],[386,0.923],[390,0.915],[394,0.96],[398,0.92],[402,0.739],[406,0.662],[410,0.677],[414,0.595],[418,0.466],[422,0.32],[426,0.209],[430,0.143],[434,0.066],[438,-0.075],[442,-0.169],[446,-0.223],[450,-0.257],[454,-0.383],[458,-0.451],[462,-0.457],[466,-0.513],[470,-0.595],[474,-0.714],[478,-0.726],[482,-0.663],[486,-0.616],[490,-0.581],[494,-0.599],[498,-0.57],[502,-0.612],[506,-0.662],[510,-0.643],[514,-0.662],[518,-0.698],[522,-0.679],[526,-0.616],[530,-0.523],[534,-0.479],[538,-0.427],[542,-0.331],[546,-0.185],[550,0.045],[554,0.23],[558,0.303],[562,0.372],[566,0.519],[570,0.689],[574,0.852],[578,0.969],[582,1.018],[586,1.073],[590,1.077],[594,1.094],[598,1.047],[602,0.956],[606,0.845],[610,0.681],[614,0.573],[618,0.452],[622,0.292],[626,0.18],[630,0.097]]},"8":{"lines":0.13,"largest":1.1,"drift":0.1,"level":82,"red":96,"dots":655,"wave":[[104,0.226],[108,0.379],[112,0.415],[116,0.381],[120,0.219],[124,0.068],[128,0.087],[132,0.062],[136,0.04],[140,0.001],[144,0.001],[148,0.072],[152,0.037],[156,0.0],[160,-0.012],[164,-0.029],[168,-0.007],[172,-0.019],[176,-0.077],[180,-0.047],[184,-0.025],[188,-0.054],[192,-0.126],[196,-0.072],[200,0.007],[204,0.014],[208,0.159],[212,0.242],[216,0.179],[220,0.068],[224,0.025],[228,0.051],[232,0.08],[236,0.104],[240,0.052],[244,-0.023],[248,0.02],[252,0.036],[256,0.007],[260,-0.047],[264,-0.061],[268,-0.042],[272,-0.022],[276,-0.047],[280,-0.09],[284,-0.128],[288,-0.098],[292,-0.044],[296,-0.003],[300,0.006],[304,0.009],[308,0.009],[312,0.006],[316,-0.025],[320,-0.053],[324,-0.011],[328,0.03],[332,0.024],[336,0.036],[340,0.047],[344,0.019],[348,0.01],[352,-0.006],[356,0.024],[360,0.057],[364,0.067],[368,0.023],[372,-0.007],[376,-0.062],[380,-0.105],[384,-0.085],[388,-0.024],[392,0.016],[396,0.046],[400,0.027],[404,-0.039],[408,-0.125],[412,-0.117],[416,-0.062],[420,-0.007],[424,0.035],[428,0.089],[432,0.08],[436,0.026],[440,-0.004],[444,-0.007],[448,0.004],[452,0.013],[456,0.007],[460,0.031],[464,0.019],[468,-0.002],[472,-0.003],[476,-0.001],[480,0.004],[484,0.023],[488,0.056],[492,0.053],[496,-0.004],[500,-0.065],[504,-0.081],[508,-0.04],[512,-0.01],[516,0.007],[520,0.034],[524,0.03],[528,0.004],[532,0.001],[536,-0.001],[540,0.006],[544,0.02],[548,0.052],[552,0.053],[556,0.043],[560,0.023],[564,-0.006],[568,-0.005],[572,0.018],[576,0.035],[580,0.033],[584,0.031],[588,0.015],[592,-0.006],[596,-0.041],[600,-0.031],[604,-0.0],[608,0.006],[612,0.033],[616,0.029],[620,-0.014],[624,-0.037],[628,-0.05]]},"9":{"lines":0.45,"largest":5.0,"drift":2.9,"level":78,"red":93,"dots":0,"wave":[[104,0.038],[108,-0.04],[112,0.029],[116,0.075],[120,0.229],[124,0.291],[128,0.713],[132,1.611],[136,2.155],[140,1.686],[144,1.167],[148,1.173],[152,1.096],[156,0.924],[160,0.574],[164,0.095],[168,-0.233],[172,-0.157],[176,-0.087],[180,-0.076],[184,0.02],[188,0.026],[192,-0.016],[196,0.086],[200,0.058],[204,-0.163],[208,-0.392],[212,-0.566],[216,-0.599],[220,-0.561],[224,-0.656],[228,-0.576],[232,-0.422],[236,-0.361],[240,-0.354],[244,-0.416],[248,-0.531],[252,-0.574],[256,-0.554],[260,-0.614],[264,-0.575],[268,-0.409],[272,-0.329],[276,-0.342],[280,-0.37],[284,-0.36],[288,-0.376],[292,-0.324],[296,-0.306],[300,-0.3],[304,-0.295],[308,-0.165],[312,-0.091],[316,0.12],[320,0.453],[324,0.697],[328,0.97],[332,1.174],[336,1.299],[340,1.324],[344,1.179],[348,1.03],[352,0.895],[356,0.771],[360,0.606],[364,0.478],[368,0.459],[372,0.348],[376,0.251],[380,0.188],[384,0.156],[388,0.107],[392,0.045],[396,-0.014],[400,-0.09],[404,-0.206],[408,-0.295],[412,-0.383],[416,-0.503],[420,-0.572],[424,-0.572],[428,-0.57],[432,-0.588],[436,-0.598],[440,-0.586],[444,-0.58],[448,-0.596],[452,-0.618],[456,-0.612],[460,-0.598],[464,-0.557],[468,-0.517],[472,-0.438],[476,-0.443],[480,-0.453],[484,-0.38],[488,-0.382],[492,-0.393],[496,-0.341],[500,-0.295],[504,-0.272],[508,-0.129],[512,0.144],[516,0.366],[520,0.52],[524,0.715],[528,1.017],[532,1.279],[536,1.349],[540,1.325],[544,1.237],[548,1.128],[552,1.073],[556,0.944],[560,0.787],[564,0.653],[568,0.556],[572,0.476],[576,0.418],[580,0.369],[584,0.321],[588,0.225],[592,0.107],[596,-0.009],[600,-0.101],[604,-0.223],[608,-0.342],[612,-0.459],[616,-0.547],[620,-0.565],[624,-0.569],[628,-0.604]]}};
+/* card 9, grey screen: brightness along the line, 802 and 800 pixels per line */
+const WAVE = {"802":[[4,2.64],[9,2.52],[14,2.23],[19,1.86],[24,1.47],[29,1.07],[34,0.68],[39,0.35],[44,-0.07],[49,-0.62],[54,-1.09],[59,-1.49],[64,-1.76],[69,-2.01],[74,-2.27],[79,-2.66],[84,-3.09],[89,-3.46],[94,-3.76],[99,-3.81],[104,-3.99],[109,-4.03],[114,-3.95],[119,-3.55],[124,-3.09],[129,-2.24],[134,-1.46],[139,-0.43],[144,0.55],[149,1.26],[154,1.91],[159,2.34],[164,2.71],[169,2.91],[174,3.01],[179,3.13],[184,3.28],[189,3.29],[194,3.28],[199,3.21],[204,2.95],[209,2.68],[214,2.32],[219,1.89],[224,1.51],[229,1.08],[234,0.66],[239,0.3],[244,-0.1],[249,-0.67],[254,-1.14],[259,-1.59],[264,-2.02],[269,-2.39],[274,-2.61],[279,-2.83],[284,-3.11],[289,-3.39],[294,-3.79],[299,-3.8],[304,-4.09],[309,-4.09],[314,-4.06],[319,-3.6],[324,-2.94],[329,-1.96],[334,-1.04],[339,-0.05],[344,0.79],[349,1.42],[354,1.93],[359,2.26],[364,2.63],[369,2.86],[374,3.2],[379,3.33],[384,3.34],[389,3.37],[394,3.27],[399,3.17],[404,2.96],[409,2.62],[414,2.33],[419,1.91],[424,1.5],[429,1.07],[434,0.64],[439,0.22],[444,-0.22],[449,-0.79],[454,-1.23],[459,-1.65],[464,-2.0],[469,-2.33],[474,-2.6],[479,-2.79],[484,-3.09],[489,-3.46],[494,-3.66],[499,-3.97],[504,-4.11],[509,-4.07],[514,-3.92],[519,-3.56],[524,-2.81],[529,-1.99],[534,-0.99],[539,-0.08],[544,0.76],[549,1.43],[554,1.92],[559,2.25],[564,2.47],[569,2.87],[574,3.0],[579,3.18],[584,3.26],[589,3.28],[594,3.23],[599,3.27],[604,2.97],[609,2.74],[614,2.37],[619,1.93],[624,1.59],[629,1.14]],"800":[[4,-0.19],[9,0.01],[14,-0.04],[19,0.04],[24,0.06],[29,0.11],[34,0.14],[39,0.14],[44,0.18],[49,0.19],[54,0.21],[59,0.22],[64,0.2],[69,0.24],[74,0.25],[79,0.24],[84,0.25],[89,0.25],[94,0.24],[99,0.23],[104,0.21],[109,0.24],[114,0.25],[119,0.24],[124,0.21],[129,0.19],[134,0.16],[139,0.08],[144,0.02],[149,0.04],[154,0.05],[159,0.08],[164,0.08],[169,0.02],[174,-0.05],[179,-0.06],[184,-0.05],[189,-0.09],[194,-0.07],[199,-0.08],[204,-0.1],[209,-0.1],[214,-0.05],[219,-0.04],[224,-0.02],[229,-0.07],[234,-0.02],[239,0.04],[244,0.04],[249,0.05],[254,0.04],[259,-0.02],[264,-0.07],[269,-0.15],[274,-0.12],[279,-0.09],[284,-0.06],[289,-0.02],[294,-0.03],[299,0.02],[304,-0.02],[309,-0.04],[314,-0.06],[319,-0.07],[324,-0.08],[329,-0.09],[334,-0.1],[339,-0.07],[344,-0.1],[349,-0.09],[354,-0.08],[359,-0.06],[364,-0.06],[369,-0.03],[374,0.01],[379,0.01],[384,0.01],[389,-0.08],[394,-0.17],[399,-0.12],[404,-0.09],[409,-0.07],[414,-0.03],[419,-0.06],[424,0.0],[429,-0.01],[434,-0.01],[439,-0.05],[444,-0.01],[449,-0.01],[454,-0.04],[459,-0.07],[464,-0.01],[469,-0.03],[474,-0.03],[479,-0.05],[484,-0.07],[489,-0.02],[494,-0.02],[499,0.0],[504,0.03],[509,0.04],[514,0.04],[519,-0.07],[524,-0.09],[529,-0.06],[534,-0.04],[539,-0.03],[544,-0.02],[549,0.01],[554,0.08],[559,0.03],[564,0.07],[569,0.08],[574,0.06],[579,0.07],[584,0.02],[589,0.04],[594,0.07],[599,0.03],[604,0.04],[609,0.03],[614,0.03],[619,0.06],[624,0.04],[629,0.03],[634,-0.08]]};
+const CARDS = [
+  { n: 1, name: "Monster 3D with sockets", dac: "ics", tests: "all passed", rate: 6 },
+  { n: 2, name: "Reference layout, EV-3DFX-4", dac: "ti", tests: "all passed", rate: 10 },
+  { n: 3, name: "Monster 3D, the bright one", dac: "ics", tests: "all passed", rate: 8 },
+  { n: 4, name: "Monster 3D, corroded", dac: "ics", tests: "all passed", rate: 4 },
+  { n: 5, name: "3dfx reference board", dac: "ics", tests: "all passed", rate: 5 },
+  { n: 6, name: "Orchid Righteous 3D", dac: "ics", tests: "all passed", rate: 7 },
+  { n: 7, name: "Monster 3D, repaired pins", dac: "ics", tests: "all passed", rate: 4 },
+  { n: 8, name: "Reference layout, broken", dac: "ti", tests: "texture memory fails", rate: 10 },
+  { n: 9, name: "Reference layout, as card 8", dac: "ics", tests: "all passed", rate: 4 }
+];
+const DAC = { ics: "ICS5342", ti: "TI TVP3409" };
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attr = {}, text) => { const e = document.createElement(tag); for (const k in attr) e.setAttribute(k, attr[k]); if (text != null) e.textContent = text; return e; };
+const sv = (tag, attr = {}, text) => { const e = document.createElementNS(NS, tag); for (const k in attr) e.setAttribute(k, attr[k]); if (text != null) e.textContent = text; return e; };
+const pct = v => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v).toFixed(1) + "%";
+
+/* one chart; W x H is the drawing's own size, all charts have the same scale */
+function plot(box, series, W, H, full, Y = 2, X0 = 100) {
+  const L = full ? 44 : 34, R = 6, T = 8, B = full ? 40 : 22, X1 = 640, half = Y / 2;
+  const x = p => L + (p - X0) / (X1 - X0) * (W - L - R), y = v => T + (Y - v) / (2 * Y) * (H - T - B);
+  const s = sv("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
+  for (const v of full ? [-Y, -half, 0, half, Y] : [-Y, 0, Y]) {
+    s.append(sv("line", { class: v ? "grid" : "zero", x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+    s.append(sv("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, (v > 0 ? "+" : v < 0 ? "\u2212" : "") + Math.abs(v) + (full ? "%" : "")));
+  }
+  for (const p of full ? [0, 100, 200, 300, 400, 500, 600].filter(p => p >= X0) : [200, 400, 600])
+    s.append(sv("text", { x: x(p), y: H - B + 17, "text-anchor": "middle" }, p));
+  if (full) s.append(sv("text", { x: W - R, y: H - 4, "text-anchor": "end" }, "pixel in the line"));
+  for (const c of series)
+    s.append(sv("path", { class: "line " + c.cls, d: c.wave.map((q, i) => (i ? "L" : "M") + x(q[0]).toFixed(1) + " " + y(q[1]).toFixed(1)).join("") }));
+  const cross = sv("line", { class: "cross", y1: T, y2: H - B });
+  s.append(cross);
+  const tip = el("div", { class: "tip" });
+  box.append(s, tip);
+  let at = 338;
+  const show = p => {
+    at = Math.max(X0 + 8, Math.min(630, p));
+    tip.replaceChildren(el("div", {}, "Pixel " + Math.round(at)));
+    for (const c of series) {
+      const w = c.wave, q = w.reduce((a, b) => Math.abs(b[0] - at) < Math.abs(a[0] - at) ? b : a);
+      const row = el("div", { class: c.cls });
+      row.append(el("i"), el("b", {}, pct(q[1])), " " + c.label);
+      tip.append(row);
+    }
+    cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at));
+    const px = x(at) / W * box.clientWidth, right = px > box.clientWidth / 2;
+    tip.style.left = right ? "auto" : px + 12 + "px";
+    tip.style.right = right ? box.clientWidth - px + 12 + "px" : "auto";
+    cross.style.visibility = tip.style.visibility = "visible";
+  };
+  const hide = () => { cross.style.visibility = tip.style.visibility = "hidden"; };
+  box.addEventListener("pointermove", e => { const r = box.getBoundingClientRect(); show(X0 + ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (X1 - X0)); });
+  box.addEventListener("pointerleave", hide);
+  box.addEventListener("focus", () => { if (box.matches(":focus-visible")) show(at); });
+  box.addEventListener("blur", hide);
+  box.addEventListener("keydown", e => { const d = { ArrowLeft: -4, ArrowRight: 4 }[e.key]; if (d) { e.preventDefault(); show(at + d); } });
+}
+
+const small = matchMedia("(max-width:560px)").matches;
+const card = n => ({ cls: CARDS[n - 1].dac, label: "card " + n, wave: DATA[n].wave });
+plot(document.getElementById("big"), [card(9), card(8)], small ? 380 : 1000, small ? 260 : 330, true);
+plot(document.getElementById("wave"), [{ cls: "ics", label: "802 pixels", wave: WAVE[802] }, { cls: "l800", label: "800 pixels", wave: WAVE[800] }], small ? 380 : 1000, small ? 260 : 330, true, 5, 0);
+for (const c of CARDS) {
+  const f = el("div"), h = el("h3", {}, "Card " + c.n + " "), b = el("div", { class: "plot", tabindex: "0", role: "img",
+    "aria-label": `Card ${c.n}, ${c.name}, ${DAC[c.dac]}: ` + (c.dac === "ics" ? "the noise repeats about every 200 pixels" : "no repeating noise") });
+  h.prepend(el("span", { class: "key " + c.dac }));
+  h.append(el("span", {}, c.name));
+  f.append(h, b);
+  document.getElementById("nine").append(f);
+  plot(b, [card(c.n)], 360, 150, false);
+}
+const bars = document.getElementById("bars");
+for (const c of [...CARDS].sort((a, b) => DATA[a.n].lines - DATA[b.n].lines)) {
+  const n = el("div", { class: "n" }, "Card " + c.n + " "), t = el("div", { class: "t " + c.dac });
+  n.append(el("small", {}, DAC[c.dac]));
+  t.append(el("i", { style: "--v:" + DATA[c.n].lines / .45 }), el("b", {}, DATA[c.n].lines.toFixed(2)));
+  t.title = c.name;
+  bars.append(n, t);
+}
+for (const c of CARDS) {
+  const d = DATA[c.n], r = el("tr", c.dac === "ti" ? { class: "clean" } : {});
+  r.append(el("th", { scope: "row" }, c.n + ". " + c.name), el("td", {}, DAC[c.dac]), el("td", {}, c.tests), el("td", { class: "num" }, c.rate),
+    el("td", { class: "num" }, d.lines.toFixed(2)), el("td", { class: "num" }, d.largest.toFixed(1) + "%"), el("td", { class: "num" }, d.level),
+    el("td", { class: "num" }, d.dots.toLocaleString("en-US")));
+  document.getElementById("rows").append(r);
+}
+</script>
+</body>
+</html>

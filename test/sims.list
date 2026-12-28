@@ -7,6 +7,10 @@ ftbit19|/AUTO /SIM:ftbit:19
 texlane35|/AUTO /SIM:texlane:3:5
 texshort|/AUTO /SIM:texshort:0:12:13
 texshortx|/AUTO /SIM:texshort:2:3:9
+texweak07|/AUTO /SIM:texweak:0:7:0
+texslow07|/AUTO /SIM:texweak:0:7:1
+texcas2|/AUTO /SIM:texcas:2
+texcas1|/AUTO /SIM:texcas:1
 texaddr18|/AUTO /SIM:texaddr:18
 fbchip17|/AUTO /SIM:fbchip:1:7
 fbchip27|/AUTO /SIM:fbchip:2:7

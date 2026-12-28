@@ -224,7 +224,8 @@ static void result_file(long secs)
         &R.fbfull, &R.fbirender, &R.tmuresp, &R.tmuconst, &R.tmucfg, &R.texsize, &R.texdata, &R.texaddr,
         &R.texgood, &R.tf, &R.ftsweep, &R.clk };
     char k[24], v[120];
-    int i;
+    int i, bank;
+    FxU16 bits;
     FILE *f = fopen("MOJO2.RES", "w");
     if (!f) return;
     fprintf(f, "MOJO2=%s\n", MOJO2_VERSION);
@@ -247,6 +248,19 @@ static void result_file(long secs)
     if (R.warm_s)
         fprintf(f, "WARM_SECONDS=%ld\nWARM_FIRST_ERROR=%ld\nWARM_FB_ERRORS=%lu\nWARM_TEX_ERRORS=%lu\nWARM_BAD_PICTURES=%lu\n",
                 R.warm_s, R.warm_first, R.warm_fb, R.warm_tex, R.warm_pic);
+    if (tex_slow_line(&bank, &bits))
+        for (i = 0; i < 16; i++)
+            if ((bits >> i) & 1)
+                fprintf(f, "SLOW_LINE=T%d:%d %s pin %d, TMU pin %s\n", bank, i, txchip(bank), tex_dq_pin(bank, i),
+                        tex_tmu_pins(bank, i, i));
+    if (tex_slow_cas(&bank, &i)) {
+        int l, hi = i;
+        fprintf(f, "SLOW_LINE=");
+        for (l = 0; l < 4; l++)
+            if ((bank >> l) & 1)
+                fprintf(f, "T%d:%s %s pin %d, ", l, hi ? "UCAS" : "LCAS", txchip(l), hi ? 28 : 29);
+        fprintf(f, "TMU pin %d\n", tex_cas_tmu_pin(bank & 3 ? 0 : 2, hi));
+    }
     for (i = 0; bad_line_text(i, v); i++) fprintf(f, "BAD_LINE_%d=%s\n", i + 1, v);
     if (*hold_option()) fprintf(f, "MEASURE=%s\n", hold_option());
     for (i = 0; i < g_dn && i < 8; i++) fprintf(f, "FINDING_%d=%s\n", i + 1, g_dsum[i]);
@@ -536,9 +550,120 @@ static void select_text(int kind, int m)
             "     another frame buffer DRAM (shared by all four, near 0 ohm is good)%s.\n"
             "     Then +5 V (pins 1, 6, 20) and GND (pins 21, 35, 40) of that chip.\n", fbchip(l),
             pair ? "" : ", pin 28\n     against pin 29 (joined, near 0 ohm)");
-    if (!card_traced())
+    if (card_traced() < 2)
         out("     (Which pins are joined was measured on the 3Dfx reference board. This card\n"
             "     may differ: compare with the other frame buffer DRAMs.)\n");
+}
+
+/* 2.18: the texture memory fails in ONE chip, everything before it is fine */
+static int tex_bad_chip(int *bank)
+{
+    FxU16 m[4];
+    int l;
+    if (tex_slow_line(bank, m)) return 1;
+    if (!R.texdata.ran || R.texdata.pass || R.tsh_n) return 0;
+    if (!R.fbdata.ran || !R.fbdata.pass || !R.fbaddr.ran || !R.fbaddr.pass) return 0;
+    for (l = 0; l < 4; l++) m[l] = (FxU16)(R.tb_s0[l] | R.tb_s1[l]);
+    return one_chip(m, bank);
+}
+
+/* 2.18: one texture DRAM (or one line of it) fails. Weighed with what the owner
+   already did: a new chip also got new joints on its side. Returns the TMU's
+   share in percent. */
+static int tex_chip_cands(Cand *c, int *n, int bank)
+{
+    double w[3], sum;
+    FxU16 bits;
+    int i, j, t, slow = tex_slow_line(&i, &bits);
+    w[0] = 50; w[1] = 40; w[2] = 10;               /* joint / trace, chip, TMU */
+    /* works, but not at 50 MHz: seen once on a real card. A new chip on cleaned
+       pads cured it, but the old chip then worked in another card's socket */
+    if (slow) { w[0] = 55; w[1] = 30; w[2] = 15; }
+    g_adj[0] = 0;
+    if (g_replaced & RP_TXDRAM) { w[1] *= 0.1; w[0] *= 0.5; strcat(g_adj, ", texture DRAM replaced"); }
+    if (g_reworked & RW_TXDRAMPINS) { w[0] *= 0.6; strcat(g_adj, ", texture DRAM pins resoldered"); }
+    if (g_reworked & RW_TMUPINS) { w[0] *= 0.6; strcat(g_adj, ", TMU pins reflowed"); }
+    if (g_replaced & RP_TMU) { w[2] *= 0.1; strcat(g_adj, ", TMU replaced"); }
+    sum = w[0] + w[1] + w[2];
+    *n = 0;
+    candk(c, n, K_TRACE, (int)(w[0] * 100 / sum + 0.5), "Solder joint / trace of %s (texture DRAM, bank %d)", txchip(bank), bank);
+    candk(c, n, K_DRAM, (int)(w[1] * 100 / sum + 0.5), "The chip itself: %s", txchip(bank));
+    t = 100 - c[0].pct - c[1].pct;
+    cand(c, n, t, (g_replaced & RP_TXDRAM) ? "The TMU: its memory-side pin for that line, or inside" : "TMU memory-side pin");
+    for (i = 0; i < 3; i++)
+        for (j = i + 1; j < 3; j++)
+            if (c[j].pct > c[i].pct) { Cand x = c[i]; c[i] = c[j]; c[j] = x; }
+    return t;
+}
+
+/* 2.18: one byte of a texture chip, or of the two that share the CAS line, is
+   only wrong at higher clocks. Estimates from one real card: a resistor of the
+   array in LCAS of banks 2 + 3 (RA96) had 1.3 kohm instead of 47 ohm. */
+static int tex_cas_cands(Cand *c, int *n, const char **why)
+{
+    static char w[160];
+    int m, hi, l, pin, i, j;
+    double f[3], sum;
+    *n = 0;
+    if (!tex_slow_cas(&m, &hi)) return 0;
+    for (l = 0; l < 3 && !((m >> l) & 1); l++) ;
+    pin = tex_cas_tmu_pin(l, hi);
+    g_adj[0] = 0;
+    if (m == 3 || m == 12) {
+        sprintf(w, "bits %s of banks %d and %d fail at higher clocks, at 16 MHz they\n"
+                "  work: these two chips share one %s line", hi ? "8-15" : "0-7", l, l + 1, hi ? "UCAS" : "LCAS");
+        f[0] = 65; f[1] = 20; f[2] = 15;
+    } else {
+        sprintf(w, "bits %s of bank %d fail at higher clocks, at 16 MHz they work, and\n"
+                "  the chip that shares the %s line is fine", hi ? "8-15" : "0-7", l, hi ? "UCAS" : "LCAS");
+        f[0] = 70; f[1] = 0; f[2] = 30;
+    }
+    if (g_reworked & RW_TMUPINS) { f[0] *= 0.6; strcat(g_adj, ", TMU pins reflowed"); }
+    if (g_replaced & RP_TMU) { f[1] *= 0.1; strcat(g_adj, ", TMU replaced"); }
+    if (g_replaced & RP_TXDRAM) { f[2] *= 0.3; strcat(g_adj, ", texture DRAM replaced"); }
+    if ((g_reworked & RW_TXDRAMPINS) && !f[1]) { f[0] *= 0.6; strcat(g_adj, ", texture DRAM pins resoldered"); }
+    sum = f[0] + f[1] + f[2];
+    for (i = 0; i < 3; i++) f[i] = f[i] * 100 / sum + 0.5;
+    if (m == 3 || m == 12) {
+        candk(c, n, K_TRACE, (int)f[0], "That line: its resistor array%s, joint at TMU pin %d, trace",
+              card_traced() == 2 ? " RA96" : "", pin);
+        candk(c, n, K_OTHER, (int)f[1], "TMU chip: weak output of pin %d", pin);
+        candk(c, n, K_DRAM, 100 - c[0].pct - c[1].pct, "One of the two chips pulls on the line (%s, %s)", txchip(l), txchip(l + 1));
+    } else {
+        candk(c, n, K_TRACE, (int)f[0], "Joint of %s pin %d (%s)", txchip(l), hi ? 28 : 29, hi ? "UCAS" : "LCAS");
+        candk(c, n, K_DRAM, 100 - c[0].pct, "The chip itself: %s", txchip(l));
+    }
+    for (i = 0; i < *n; i++)
+        for (j = i + 1; j < *n; j++)
+            if (c[j].pct > c[i].pct) { Cand x = c[i]; c[i] = c[j]; c[j] = x; }
+    *why = w;
+    return *n;
+}
+
+/* where to look and what to measure */
+static void tex_cas_text(void)
+{
+    int m, hi, l, pin, dp, good;
+    if (!tex_slow_cas(&m, &hi)) return;
+    for (l = 0; l < 3 && !((m >> l) & 1); l++) ;
+    pin = tex_cas_tmu_pin(l, hi); dp = hi ? 28 : 29; good = l & 2 ? 0 : 2;
+    if (m == 3 || m == 12)
+        out("     It runs from TMU pin %d to pin %d of %s and of %s.\n", pin, dp, txchip(l), txchip(l + 1));
+    else
+        out("     It runs from TMU pin %d to pin %d of %s.\n", pin, dp, txchip(l));
+    out("     Card OUT, ohms: TMU pin %d to pin %d of %s. Then the good line next to\n"
+        "     it: TMU pin %d to pin %d of %s. Both should read the same%s.\n",
+        pin, dp, txchip(l), tex_cas_tmu_pin(good, hi), dp, txchip(good),
+        card_traced() == 2 ? ",\n     about 47 ohm" : "");
+    if (m == 3 || m == 12)
+        out("     Much more in the bad line: measure the resistor array in it%s.\n"
+            "     Both the same: reflow that TMU pin with fresh flux and test again.\n",
+            card_traced() == 2 ? " (RA96)" : "");
+    else
+        out("     The same reading does not clear a joint: reflow the pin of that chip\n"
+            "     with fresh flux and run the test again.\n");
+    if (card_traced() < 2)
+        out("     (Who shares the line was measured on the 3Dfx reference board.)\n");
 }
 
 /* the same as shares (0..1) of the parts, for the health estimate */
@@ -558,10 +683,26 @@ int fb_line_shares(double *fbi, double *bus, double *dram)
     return 1;
 }
 
+/* the same for one bad texture DRAM: joint / trace, chip, TMU */
+int tex_chip_shares(double *bus, double *dram, double *tmu)
+{
+    Cand c[3];
+    const char *why;
+    int i, n, bank, cas = tex_cas_cands(c, &n, &why);
+    if (!cas && !tex_bad_chip(&bank)) return 0;
+    if ((R.fbfull.ran && !R.fbfull.pass) || (R.pcibus.ran && !R.pcibus.pass)) return 0;
+    if (!R.tmuresp.pass || (R.tmuconst.ran && !R.tmuconst.pass)) return 0;
+    if (!cas) tex_chip_cands(c, &n, bank);
+    *bus = *dram = *tmu = 0;
+    for (i = 0; i < n; i++)
+        *(c[i].kind == K_DRAM ? dram : c[i].kind == K_TRACE ? bus : tmu) = c[i].pct / 100.0;
+    return 1;
+}
+
 static void ranked(int inter, int onechip)
 {
     Cand c[8];
-    int n = 0, i, l, v = -1;
+    int n = 0, i, l, v = -1, tmu = 0, bank;
     const char *why = "";
     hr("MOST LIKELY CAUSE  (estimate from the error pattern)");
     g_adj[0] = 0;
@@ -728,15 +869,12 @@ static void ranked(int inter, int onechip)
              txchip(R.tsh_pbank[0]), tex_io(R.tsh_pbank[0], R.tsh_pbit[0]));
         cand(c, &n, 20, "Solder bridge between neighbouring pins at the TMU");
         cand(c, &n, 10, "TMU chip");
-    } else if (R.texdata.ran && !R.texdata.pass && R.fbdata.pass && R.fbaddr.pass) {
-        int bank = -1;
-        for (l = 0; l < 4; l++) if (R.tb_s0[l] | R.tb_s1[l]) { if (bank < 0) bank = l; else bank = 9; }
-        if (bank >= 0 && bank < 4) {
-            why = "texture errors in one DRAM bank only";
-            cand(c, &n, 50, "Solder joint / trace of %s (texture DRAM, bank %d)", txchip(bank), bank);
-            cand(c, &n, 40, "The chip itself: %s", txchip(bank));
-            cand(c, &n, 10, "TMU memory-side pin");
-        }
+    } else if (tex_cas_cands(c, &n, &why)) {
+        tmu = 20;
+    } else if (tex_bad_chip(&bank)) {
+        why = R.texdata.pass ? "at 50 MHz one line of one texture DRAM fails, at 16 MHz it works"
+                             : "texture errors in one DRAM bank only";
+        tmu = tex_chip_cands(c, &n, bank);
     }
     g_rkn = 0;
     for (i = 0; i < n && i < 2; i++) { squeeze(g_rk[i], c[i].txt, 68); g_rkp[i] = c[i].pct; g_rkn++; }
@@ -768,8 +906,9 @@ static void ranked(int inter, int onechip)
         fb_line_shares(&sf, &sb, &sd);
         if (R.fbirender.ran && R.fbi_wrong == 0 && sf < 0.15) it[ni++] = inside_fbi() ? "FBI rendering core" : "FBI core";
         if (inside_fbi()) it[ni++] = "PCI fingers + traces";
-        if (R.tmuresp.ran && R.tmuresp.pass && R.tmucfg.ran && R.tmucfg.pass) it[ni++] = "TMU";
-        if (R.texaddr.ran && (R.texaddr.pass || tex_explained_by_fb())) it[ni++] = "texture memory";
+        if (R.tmuresp.ran && R.tmuresp.pass && R.tmucfg.ran && R.tmucfg.pass && tmu < 20) it[ni++] = "TMU";
+        if (R.texaddr.ran && (R.texaddr.pass || tex_explained_by_fb()) && !tex_bad_chip(&bank) &&
+            !R.warm_tex && !tex_slow_cas(&bank, &col)) it[ni++] = "texture memory";
         if (rp_readpath()) it[ni++] = "frame buffer DRAMs + DQ lines";
         else if (inside_fbi()) it[ni++] = "frame buffer DRAM chips";
         else if (R.fbdata.ran && (R.fb_err || !R.fbdata.pass)) {
@@ -802,8 +941,8 @@ static void ranked(int inter, int onechip)
 void verdict(void)
 {
     int n = 0, fbad = 0, common = 0, onechip = 0, inter = 0, sel = 0, selm = 0;
-    FxU16 m[4];
-    int l, chip;
+    FxU16 m[4], bits;
+    int l, chip, bank, cas_hi = 0;
 
     hr("SUMMARY");
     sumline("PCI configuration", &R.pci);
@@ -1274,7 +1413,7 @@ void verdict(void)
                     out("     Two data lines of the SAME chip leak into each other:\n"
                         "     %s I/O%d <-> I/O%d (pins, traces or vias next to each other?)\n",
                         fbchip(a), fb_io(a, b), fb_io(c, d));
-                if (!card_traced())
+                if (card_traced() < 2)
                     out("     (assuming the bits are wired to the same I/O numbers; confirm with\n"
                         "     scope menu S -> 0).\n");
                 out("     With the card OUT: resistance between those two pins (compare with\n"
@@ -1568,12 +1707,31 @@ void verdict(void)
     if (R.texsize.ran && !R.texsize.pass && R.texdata.pass && R.texaddr.pass)
         D("3dfx's texture sizing failed although the full test passed: timing related.\n");
 
-    if (R.clk.ran && !R.clk.pass && R.clk_n > 1 && R.clk_kind != CLK_LOW) {
+    if (tex_slow_line(&bank, &bits)) {
+        D("Texture DRAM %s: bits %04x\n"
+          "     wrong at 50 MHz, right at 16 MHz. This line is too slow: a bad joint,\n"
+          "     pad or trace (even if the meter says 0 ohm), or a weak output of the\n"
+          "     chip. Not the clock: all other texture lines work at 50 MHz.\n",
+          tex_bank_name(bank), bits);
+        tex_reflow(bank, bits);
+    }
+    if (tex_slow_cas(&bank, &cas_hi)) {
+        D("Texture memory: bits %s of bank%s wrong at 50 MHz, right at 16 MHz.\n"
+          "     All of them hang on one line, the %s of %s. It is too slow.\n"
+          "     Not the clock and not the data lines: the other byte works at 50 MHz.\n",
+          cas_hi ? "8-15" : "0-7", bank == 3 ? "s 0 and 1" : bank == 12 ? "s 2 and 3" :
+          bank == 1 ? " 0" : bank == 2 ? " 1" : bank == 4 ? " 2" : " 3", cas_hi ? "UCAS" : "LCAS",
+          bank == 3 || bank == 12 ? "these two chips" : "this chip");
+        tex_cas_text();
+    }
+    if (R.clk.ran && !R.clk.pass && R.clk_n > 1 && R.clk_kind != CLK_LOW &&
+        R.clk_kind != CLK_TEXMEM && R.clk_kind != CLK_TEXLINE) {
         int i;
         char fl[100];
         fl[0] = 0;
         for (i = 0; i < R.clk_n && strlen(fl) < 80; i++)
-            if (!(R.clk_cfg[i] == 3 && !R.clk_tex[i] && !R.clk_fb[i]) || R.clk_marg[i] < 1)
+            if (!(R.clk_cfg[i] == 3 && !R.clk_tex[i] && !R.clk_fb[i]) ||
+                (R.clk_mhz[i] > 16 && R.clk_marg[i] < 1))
                 sprintf(fl + strlen(fl), " %d", R.clk_mhz[i]);
         (void)fl;
         if (R.clk_kind == CLK_DELAY)
@@ -1594,6 +1752,7 @@ void verdict(void)
         D("Warm-up test: the first error came after %ld:%02ld minutes, in %ld:%02ld\n"
           "     minutes %lu frame buffer pixels, %lu texels and %lu pictures were wrong.\n%s",
           R.warm_first / 60, R.warm_first % 60, R.warm_s / 60, R.warm_s % 60, R.warm_fb, R.warm_tex, R.warm_pic,
+          R.warm_tex && (tex_slow_line(&bank, &bits) || tex_slow_cas(&bank, &cas_hi)) ? "     The wrong texels are all in the line named above.\n" :
           tests_failed() ? "" :
           "     The tests before it passed: a fault that needs time or heat. Start the\n"
           "     live monitor (S -> 9) on the warm card and cool one chip after the other:\n"
@@ -1885,6 +2044,11 @@ static int video_start(void)
         fflush(logf);
     }
     if (!sst1InitVideo(sstbase, GR_RESOLUTION_640x480, GR_REFRESH_60Hz, NULL)) return 0;
+    if (!vs_mfifo) {        /* SST_MEMFIFO=0 only leaves it as it is, and the first start had enabled it */
+        sst1InitIdle(sstbase);
+        ISET(sst->fbiInit0, IGET(sst->fbiInit0) & ~SST_MEM_FIFO_EN);
+        sst1InitIdle(sstbase);
+    }
     g_video_on = 1;
     g_grxclk = (int)sst1CurrentBoard->grxClkFreq;
     g_tmuInit1 = sst1CurrentBoard->tmuInit1[0];
@@ -2491,7 +2655,8 @@ static int parse_sim(const char *s)
         { "tmudead", SIM_TMUDEAD, 0 }, { "cfgnoise", SIM_CFGNOISE, 0 },
         { "tfbit", SIM_TFBIT, 1, { 15 } }, { "ftbit", SIM_FTBIT, 1, { 31 } },
         { "texlane", SIM_TEXLANE, 2, { 3, 15 } }, { "texaddr", SIM_TEXADDR, 1, { 20 } },
-        { "texshort", SIM_TEXSHORT, 3, { 3, 15, 15 } },
+        { "texshort", SIM_TEXSHORT, 3, { 3, 15, 15 } }, { "texweak", SIM_TEXWEAK, 3, { 3, 15, 1 } },
+        { "texcas", SIM_TEXCAS, 1, { 3 } },
         { "fbchip", SIM_FBCHIP, 2, { 3, 15 } }, { "fbaddr", SIM_FBADDR, 1, { 9 } },
         { "bridge", SIM_BRIDGE, 2, { 31, 31 } }, { "fbstuck", SIM_FBSTUCK, 1, { 15 } },
         { "chipbridge", SIM_CHIPBRIDGE, 3, { 1, 1, 15 } }, { "pciwr", SIM_PCIWR, 1, { 31 } },
@@ -2547,8 +2712,8 @@ static void usage(void)
            "               to disk (slow); the last '~' line shows where a PC froze\n"
            "  /SIM:name[:a[:b]]  simulate a fault to see what MOJO2 reports:\n"
            "     tmudead, tfbit:<bit>, ftbit:<bit>, texlane:<bank>:<bit>,\n"
-           "     texshort:<bank>:<bit>:<bit>,\n"
-           "     texaddr:<17-20>, fbchip:<0-3>:<bit>, fbopen:<0-3>:<bit>,\n"
+           "     texweak:<bank>:<bit>:<0|1>, texshort:<bank>:<bit>:<bit>,\n"
+           "     texcas:<0-3>, texaddr:<17-20>, fbchip:<0-3>:<bit>, fbopen:<0-3>:<bit>,\n"
            "     fbaddr:<ybit>, cfgnoise,\n"
            "     fbsel:<chipmask>:<0 dead|1 low byte|2 high byte|3 address>,\n"
            "     bridge:<ad>:<ad>, fbstuck:<bit>, pciwr:<ad>,\n"

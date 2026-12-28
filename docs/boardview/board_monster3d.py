@@ -1,11 +1,12 @@
 """Diamond Monster 3D (1997, rev A): designators, layout and notes.
 
 Coordinates are photo pixels of the front photo (about 10 per mm). Which memory
-chip carries which data group is NOT traced: see docs/wiring/monster3d-assumed.csv.
+chip carries which data group was measured on a real card in Dec 2026, with
+14 of the 128 data lines: see docs/wiring/monster3d.csv.
 """
 REF = {"FBI": "U4", "TMU": "U12", "DAC": "U10", "SW": "U11", "INV": "U3", "XTAL": "Y1", "VOUT": "P1", "VIN": "P2"}
 DRAM_PART = "EM614163A 256K×16 EDO"
-SOURCE_M = "Diamond Monster 3D photos and checks on a real card"
+SOURCE_M = "Diamond Monster 3D: photos, and measurements on real cards (memory chips: Dec 2026)"
 
 SW_PART, SW_SIDE = "QS3384 (= PI5C3384)", "back"
 SW_DESC = ("10-bit bus switch on the back of the card. VGA_PASS picks the picture: pass-through from the "
@@ -22,17 +23,23 @@ TCAS_NOTE = ""
 XTAL_CAPS = "C5/C6 on the Monster 3D, "
 
 XCHECK = [
-    {"level": "note", "where": "Monster 3D designators",
-     "text": "Chip positions and U-numbers come from photos of a Diamond Monster 3D. Which frame buffer DRAM "
-             "(U9, U6, U8, U7) is FB-A to FB-D, and which texture DRAM (U15, U16, U14, U13) which TMU group, "
-             "is a guess from left to right until someone beeps it out.",
-     "check": "Beep DRAM pin 2 against FBI 27 / 46 / 64 / 83 (FB-A to FB-D) and TMU 52 / 90 / 71 / 110 (groups 0–3)."},
+    {"level": "same", "where": "Which memory chip is which (measured on this card)",
+     "text": "FB-A to FB-D = U6, U9, U7, U8. TMU groups 0–3 = U13, U16, U14, U15. Measured with the card out on "
+             "Dec 2026, one line per chip (I/O1, pin 3): 0 Ω each. The chips are not in order on the board: "
+             "seen from the FBI they are B, A, D, C, seen from the TMU 3, 1, 2, 0."},
+    {"level": "note", "where": "Memory data lines",
+     "text": "14 of the 128 lines were measured: one of each chip, plus bits 0, 7, 8 and 15 of U6 and bits 7 and 8 of "
+             "U13. All go straight through (bit n to I/O n) with 0 Ω: this card has no series arrays in them. The "
+             "other lines are assumed to be straight as well."},
 ]
 CAVEATS = [
     "<b>Layout</b> follows a Diamond Monster 3D (1997, rev A). Positions are traced from photos; pad positions of "
     "the VGA connectors are drawn schematically. Other Voodoo1 cards use the same chips and nets but a different "
     "layout and different designators.",
-    "<b>Memory chips are not traced on this card.</b> A <b>?</b> after a U-number means: which one it is, is a guess.",
+    "<b>Measured</b> on this card: which memory chip is which, and 14 of the 128 memory data lines. The other data "
+    "lines are assumed to be straight, like the measured ones.",
+    "<b>No resistors in the memory data lines.</b> A good line reads 0 Ω from the FBI or TMU to the memory chip. The "
+    "3Dfx reference board has 47 Ω there.",
     "<b>Back side.</b> The only IC on the back of the Monster 3D is U11, the video switch. It is drawn in the "
     "\"back side\" box, and its real position (under the RAMDAC) is marked with a dashed outline. PCI side A "
     "fingers are in the same box, at the same position as side B.",
@@ -54,8 +61,8 @@ layout = {
     "PCI":  {"kind": "edge", "x0": 605, "y": 1066, "pitch": 12.7, "len": 74},
     "SW":   {"kind": "dual", "x": 470, "y": 1322, "w": 40, "h": 88, "per": 12, "pitch": 6.35, "rot": 0},
 }
-FB_X = {"A": 1335, "B": 1487, "C": 1640, "D": 1792}
-TX_X = {0: 1287, 1: 1460, 2: 1630, 3: 1802}
+FB_X = {"B": 1335, "A": 1487, "D": 1640, "C": 1792}          # U9, U6, U8, U7 from the FBI outwards
+TX_X = {3: 1287, 1: 1460, 2: 1630, 0: 1802}                  # U15, U16, U14, U13 from the TMU outwards
 for L, x in FB_X.items():
     layout["FB" + L] = {"kind": "dual", "x": x, "y": 780, "w": 100, "h": 260, "per": 20, "pitch": 12.7, "rot": 180}
 for g, x in TX_X.items():

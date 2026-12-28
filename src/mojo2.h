@@ -125,6 +125,12 @@ enum {
     SIM_FBSEL,       /* 2.18: select lines of the FB chips in mask simA: simB 0 =
                         they never answer, 1 / 2 = only bits 0-7 / 8-15 do
                         not, 3 = one address line has no effect            */
+    SIM_TEXWEAK,     /* 2.18: a contact that is only just good enough: bit simB of
+                        texture bank simA reads 1, at 16 MHz only in the first
+                        64 KB, at higher clocks everywhere; simC = 1: only
+                        above 36 MHz                                      */
+    SIM_TEXCAS,      /* 2.18: texture CAS line simA (0-3 = TEX_CAS0-3) too slow
+                        above 25 MHz: one byte of banks 0+1 or 2+3 is wrong */
     SIM_HANG         /* 2.15: the FBI stays busy for good from the middle of
                         section simA on                                   */
 };
@@ -337,6 +343,9 @@ typedef struct {
     FxU32 hung_stat;                           /* status register at that moment */
     long warm_s, warm_first;                   /* 2.18 /WARM: seconds run, first error (-1 none) */
     unsigned long warm_fb, warm_tex, warm_pic;
+    /* 2.18: wrong texels per texture bank at higher clocks: clock sweep with
+       3dfx's delays, and warm-up test */
+    unsigned long clk_te[4], warm_te[4]; FxU16 clk_tx[4], warm_tx[4];
     FxU32 pci_other_id;                        /* another 3dfx card (Voodoo2, Voodoo3 ...), 0 = none */
     int pci_other_bus, pci_other_dev;
 } Results;
@@ -351,7 +360,11 @@ enum { WPC_NONE = 0, WPC_PCI, WPC_FIFO, WPC_LFBPATH, WPC_PACK16, WPC_MEMSIDE_FBI
 int  fb_wholebus(void);                         /* 48+ of 64 FB data bits fail      */
 int  fb_alias_fault(void);                      /* section 4 found aliasing          */
 /* clock sweep verdict */
-enum { CLK_OK = 0, CLK_SPEED, CLK_DELAY, CLK_FBMEM, CLK_LOW, CLK_MIXED };
+enum { CLK_OK = 0, CLK_SPEED, CLK_DELAY, CLK_FBMEM, CLK_LOW, CLK_MIXED,
+       CLK_TEXMEM,          /* 2.18: the texture memory is faulty (section 7) */
+       CLK_TEXLINE };       /* 2.18: one texture line (data or CAS) is too slow */
+int  tex_slow_line(int *bank, FxU16 *bits);  /* section 7 passes, at 50 MHz one line of one chip fails */
+int  tex_slow_cas(int *banks, int *high);    /* the same for one byte: its CAS line; *banks = bit mask     */
 /* read path (4c): where does a failing bit go wrong? */
 enum { RPC_NONE = 0, RPC_READPATH, RPC_MEM_READ, RPC_MEM_STORED, RPC_MEM_MIXED,
        RPC_FLIP, RPC_STABLE, RPC_UNCLEAR };
@@ -366,12 +379,14 @@ enum { SEL_NONE = 0, SEL_DEAD,                  /* whole chips never answer: RAS
 int  fb_select_fault(int *chips);               /* SEL_*, *chips = bit mask of FB-A..D          */
 int  fb_cas_fbi_pin(int chip);                  /* FBI pins, the same on every card             */
 int  fb_ras_fbi_pin(int chip);
+int  tex_cas_tmu_pin(int bank, int high);
 /* 2.18: does a failing frame buffer bit still carry data? */
 enum { LINE_DATA = 0,      /* what is read still depends on what was written    */
        LINE_OPEN,          /* it does not: reads 0 and 1, the line floats       */
        LINE_LOW, LINE_HIGH /* it does not: always the same                      */
 };
 int  fb_line_shares(double *fbi, double *bus, double *dram); /* from the cause ranking */
+int  tex_chip_shares(double *bus, double *dram, double *tmu);   /* one bad texture DRAM: the same */
 int  fb_line_open(int *v);                      /* a LINE_OPEN bit in ia_v[], 0 = none  */
 /* 2.10: how two shorted texture data lines read when written differently */
 enum { TSH_OR = 1, TSH_AND, TSH_FOLLOW, TSH_MIXED };
@@ -451,7 +466,7 @@ int  card_count(void);
 const char *card_key(int c);                    /* MOJO2.CFG CARD= word            */
 const char *card_name(void);
 int  card_known(void);
-int  card_traced(void);                         /* the table was measured, not assumed */
+int  card_traced(void);                         /* 0 assumed, 1 chips measured, 2 every line */
 int  card_set(const char *key);
 int  fb_fbi_pin(int chip, int bit);
 int  fb_dq_pin(int chip, int bit);              /* pin of the frame buffer DRAM    */

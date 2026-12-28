@@ -42,7 +42,7 @@ img{max-width:100%;height:auto;display:block}
 
 /* ---- top */
 .hero{background:var(--yellow);overflow:hidden}
-.bar{display:flex;justify-content:space-between;gap:20px;padding:18px 0;font-weight:600}
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px;padding:18px 0;font-weight:600}
 .bar a{color:var(--ink)}
 .hero-in{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);gap:clamp(16px,3vw,48px);align-items:center;
   padding:clamp(8px,2vw,28px) 0 clamp(44px,6vw,84px)}
@@ -140,6 +140,7 @@ footer p{max-width:88ch}
   <div class="w">
     <nav class="bar" aria-label="Links">
       <a href="https://www.youtube.com/@bitsundbolts">Bits und Bolts on YouTube</a>
+      <a href="picture-test.html">Nine cards compared</a>
       <a href="https://github.com/BitsUndBolts/3dfx_mojo2">Source code</a>
     </nav>
     <div class="hero-in">
@@ -224,7 +225,7 @@ footer p{max-width:88ch}
         <h2>Think of it as a list of suspects</h2>
       </div>
       <div>
-        <p>All parts start out as probably fine. Every test adds evidence for or against them, and the rating goes up or down. One broken part often makes several tests fail, so look at the weakest part first and not at the number of failed tests.</p>
+        <p>All parts start out as probably fine. Every test adds evidence for or against them, and the rating goes up or down. One broken part can make many tests fail. So don’t count the failed tests, look at the weakest part first.</p>
         <dl class="levels">
           <dt>probably OK <span>75% and more</span></dt><dd>Leave it alone for now.</dd>
           <dt>check <span>40% to 74%</span></dt><dd>Could be involved, worth a look.</dd>
@@ -268,13 +269,13 @@ footer p{max-width:88ch}
     <div class="stories">
       <article>
         <h3>The corroded Monster 3D</h3>
-        <p>This is the card I wrote MOJO2 for. One data line of its memory was unreliable. I resoldered the memory, reflowed all 240 pins of the FBI and even put in four new memory chips. Nothing changed.</p>
-        <p>With the memory and the solder joints ruled out, MOJO2 pointed at the chip on the other end of that line, the FBI. I replaced it with one from a donor card, and the Monster has passed every test since.</p>
+        <p>This is the card I wrote MOJO2 for. One data line of its memory was unreliable. I resoldered the memory chips and even replaced them, but nothing changed. MOJO2 pointed at the FBI, the chip on the other end of that line. I replaced it, and the fault was gone.</p>
+        <p>Two months later it had a new fault. MOJO2 showed me where to look, and I found a corroded trace. A corroded card can fail again, even after a good repair.</p>
       </article>
       <article>
         <h3>Two pins that touched each other</h3>
-        <p>This reference card was recognised, but its texture memory was broken. The log showed that only every fourth texel was wrong, and only when two particular bits were different.</p>
-        <p>That pointed to one chip with two pins shorted together. There was nothing to see from the outside. I lifted the chip and found a loose solder pad underneath that touched its neighbour. Today MOJO2 finds this fault by itself.</p>
+        <p>This reference card was recognised, but its texture memory was broken. The log pointed to a single memory chip with two pins touching each other.</p>
+        <p>There was nothing to see from the outside. I lifted the chip and found a loose solder pad underneath that touched its neighbour. Today MOJO2 finds this fault by itself.</p>
       </article>
     </div>
   </div>
@@ -294,7 +295,8 @@ footer p{max-width:88ch}
     <div>
       <h2>Which cards work</h2>
       <p>Cards with the first Voodoo Graphics chipset, also called Voodoo1. It does not work with a Voodoo2 or a Voodoo Rush.</p>
-      <p>I have used it on the 3dfx reference card, two Diamond Monster 3D, a miroHiScore 3D and a card modified to 8 MB.</p>
+      <p>Many of these cards use the board layout of 3dfx’s reference card, others have their own. I have used MOJO2 on both kinds.</p>
+      <p>I also compared the picture of nine cards. Two of them are much cleaner than the rest. <a href="picture-test.html">See why</a>.</p>
     </div>
     <div>
       <h2>If you get stuck</h2>
@@ -331,13 +333,13 @@ const FAULTS = {
     says: "Pins 36 and 37 of memory chip U1 are shorted: a solder bridge or a lifted pad (75%).",
     todo: "Take the card out and measure between the two pins. If they are connected, a reflow with fresh flux clears a solder bridge. If it’s still there, lift the chip and look underneath." },
   fbi: { h: [63, 98, 84, 99, 53, 98], burst: [465, 380, 1.6, 1.55], mark: ["U8"],               // dqdet:10:7:3
-    says: "The memory side of the FBI, because two separate memory chips fail in the same way (37%). Next on the list are the solder joints of those lines (27%).",
+    says: "Two memory chips fail in the same way. Both are connected to the FBI, so that is the first suspect (37%). The solder joints in between come next (27%).",
     todo: "Reflow the memory pins MOJO2 lists. That’s the quick part. If nothing changes, the FBI itself moves up the list." },
   tmu: { h: [98, 49, 99, null, 59, 98], burst: [465, 158, 1.5, 1.45], mark: ["U6"],            // tmudead
-    says: "The TMU gets no clock (35%), or its reset, power or ground is missing (30%).",
+    says: "The TMU does not respond. Maybe it gets no clock signal (35%), or its power, ground or reset is missing (30%).",
     todo: "Check the pins MOJO2 lists. If clock, reset and power are there, reflow the TMU with fresh flux." },
   pci: { h: [54, 96, 99, 82, 3, 98], burst: [627, 545, .98, .58], mark: [],                   // bridge:3:4
-    says: "Two PCI data lines leak into each other: slot contacts B56 and A55, or their traces (50%).",
+    says: "Two data lines of the PCI slot affect each other. The reason is most likely at contacts B56 and A55, or in the traces behind them (50%).",
     todo: "Clean the contacts and look closely at the traces behind them. Then measure between the two contacts. They should not be connected." },
   ok: { h: [98, 99, 99, 99, 98, 98], burst: null, mark: [],                                    // no fault
     says: "Nothing found. The card passes every test MOJO2 can run.",

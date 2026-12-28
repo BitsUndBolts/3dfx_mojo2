@@ -46,6 +46,7 @@ static Ev evs[P_N][MAXEV];
 static int nev[P_N];
 static double odds[P_N];
 static int g_shared;              /* FBI, FB bus, FB DRAM: shares of the cause ranking */
+static int g_tshared;             /* TMU, texture bus, texture DRAM: the same */
 
 static void ev(int p, double f, const char *t)
 {
@@ -584,7 +585,16 @@ static void collect(void)
 
     /* ---- texture memory (section 7) ---- */
     if (tx_ran) {
-        if (tx_ok) {
+        FxU16 bits;
+        int hi;
+        if (tex_slow_line(&i, &bits)) {
+            ev(P_TXDRAM, 8, "one line of one chip fails at 50 MHz, works at 16");
+            ev(P_TXBUS, 8, "one line of one chip fails at 50 MHz, works at 16");
+        } else if (tex_slow_cas(&i, &hi)) {
+            ev(P_TXDRAM, 8, "one byte fails at 50 MHz, works at 16: a slow CAS line");
+            ev(P_TXBUS, 8, "one byte fails at 50 MHz, works at 16: a slow CAS line");
+            ev(P_TMU, 2, "one byte fails at 50 MHz, works at 16: a slow CAS line");
+        } else if (tx_ok) {
             ev(P_TXDRAM, 0.1, "texture memory: every texel OK");
             ev(P_TXBUS, 0.15, "texture memory: every texel OK");
             ev(P_TMU, 0.6, "texture memory works through the TMU");
@@ -627,11 +637,15 @@ static void collect(void)
                 ev(P_TXBUS, 8, "data lines of two texture DRAMs shorted");
                 ev(P_TMU, 1.5, "data lines of two texture DRAMs shorted");
             } else if (one && !pair && !all) {
-                ev(P_TXDRAM, 4, "texels wrong in single DRAM banks");
-                ev(P_TXBUS, 4, "texels wrong in single DRAM banks");
+                /* one chip or one of its lines, whether or not the short shift
+                   test catches it: on a card with a fault that came and went it
+                   did not, and both parts were "probably OK" (2.18: 4 -> 8,
+                   shift test 3 -> 1.5, together the same as before) */
+                ev(P_TXDRAM, 8, "texels wrong in single DRAM banks");
+                ev(P_TXBUS, 8, "texels wrong in single DRAM banks");
                 if (R.ts_ran && R.ts_side == TS_TEXEL) {
-                    ev(P_TXDRAM, 3, "shift test: the errors move with the texels");
-                    ev(P_TXBUS, 3, "shift test: the errors move with the texels");
+                    ev(P_TXDRAM, 1.5, "shift test: the errors move with the texels");
+                    ev(P_TXBUS, 1.5, "shift test: the errors move with the texels");
                     ev(P_TMU, 0.7, "errors in one texture DRAM bank only");
                 }
             } else if (all) {
@@ -669,7 +683,7 @@ static void collect(void)
     /* 2.18: one fault on a data line between FBI and DRAM. The findings above
        fit all three parts alike, so counting them per part made the board look
        worse with every one of them. Take the shares of the cause ranking. */
-    g_shared = 0;
+    g_shared = g_tshared = 0;
     if (!R.hung) {
         double sf, sb, sd;
         if (fb_line_shares(&sf, &sb, &sd)) {
@@ -677,6 +691,13 @@ static void collect(void)
             odds[P_FBBUS] = sb / (1.0 - sb + 0.001);
             odds[P_FBDRAM] = sd / (1.0 - sd + 0.001);
             g_shared = 1;
+        }
+        /* the same for a fault in one texture DRAM */
+        if (tex_chip_shares(&sb, &sd, &sf)) {
+            odds[P_TXBUS] = sb / (1.0 - sb + 0.001);
+            odds[P_TXDRAM] = sd / (1.0 - sd + 0.001);
+            odds[P_TMU] = sf / (1.0 - sf + 0.001);
+            g_tshared = 1;
         }
     }
 }
@@ -790,7 +811,8 @@ void health_report(void)
                 if ((c > 1 ? c : 1 / c) > (a > 1 ? a : 1 / a)) { int t = idx[k]; idx[k] = idx[j]; idx[j] = t; }
             }
         shown = h < 0.75 ? 4 : h < 0.9 ? 2 : 1;
-        if (g_shared && (p == P_FBI || p == P_FBBUS || p == P_FBDRAM))
+        if ((g_shared && (p == P_FBI || p == P_FBBUS || p == P_FBDRAM)) ||
+            (g_tshared && (p == P_TMU || p == P_TXBUS || p == P_TXDRAM)))
             out("      its share of MOST LIKELY CAUSE below: %.0f%%\n", 100 - h * 100);
         for (k = 0; k < nev[p] && k < shown; k++) {
             double f = evs[p][idx[k]].f;

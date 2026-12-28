@@ -238,23 +238,26 @@ MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
   timeouts: pipeline 0, 3dfx idle loops 0, delay scans 0 (expected)
 
 == HEALTH ESTIMATE  (per part, from all findings) ============================
-  FBI 98%   TMU 98%   FB DRAM 99%   TEX DRAM 53%   board 53%   RAMDAC 98%
+  FBI 98%   TMU 90%   FB DRAM 99%   TEX DRAM 60%   board 50%   RAMDAC 98%
   (board = the weakest of PCI traces, FB bus, texture bus, FBI<->TMU link)
 
-  Texture DRAM chips                       [#####.....]  53%  check
-      x4.0  texels wrong in single DRAM banks
-      x3.0  shift test: the errors move with the texels
-  Texture bus: TMU<->DRAM traces/joints    [#####.....]  53%  check
-      x4.0  texels wrong in single DRAM banks
-      x3.0  shift test: the errors move with the texels
+  Texture bus: TMU<->DRAM traces/joints    [#####.....]  50%  check
+      its share of MOST LIKELY CAUSE below: 50%
+      x8.0  texels wrong in single DRAM banks
+      x1.5  shift test: the errors move with the texels
+  Texture DRAM chips                       [######....]  60%  check
+      its share of MOST LIKELY CAUSE below: 40%
+      x8.0  texels wrong in single DRAM banks
+      x1.5  shift test: the errors move with the texels
+  TMU chip (500-0004)                      [#########.]  90%  probably OK
+      its share of MOST LIKELY CAUSE below: 10%
+      /3.3  TMU answers; constants and config readback correct
   RAMDAC + video output                    [##########]  98%  probably OK
       /2.5  DAC data bus D0-D7 OK both ways
   FBI<->TMU link (FT/TF traces, joints)    [##########]  98%  probably OK
       /3.3  TMU constants and config readback correct
   FBI chip (500-0003)                      [##########]  98%  probably OK
       /1.7  frame buffer works through the FBI
-  TMU chip (500-0004)                      [##########]  98%  probably OK
-      /3.3  TMU answers; constants and config readback correct
   FB bus: FBI<->DRAM traces/vias/joints    [##########]  98%  probably OK
       /6.7  frame buffer: every data line and cell OK
   The PC: PCI slot / chipset               [##########]  98%  probably OK
@@ -286,13 +289,13 @@ MOJO2 2.18 - Voodoo Graphics (SST-1) diagnostics, based on 3dfx sst1init
    statistics from real repairs - yet.)
 
 == RESULT  (one screen; every detail is above in MOJO2.LOG) ==================
-  FBI 98%   TMU 98%   FB DRAM 99%   TEX DRAM 53%   board 53%   RAMDAC 98%
-  Weakest: Texture DRAM chips                        53%  check
-           Texture bus: TMU<->DRAM traces/joints     53%  check
+  FBI 98%   TMU 90%   FB DRAM 99%   TEX DRAM 60%   board 50%   RAMDAC 98%
+  Weakest: Texture bus: TMU<->DRAM traces/joints     50%  check
+           Texture DRAM chips                        60%  check
   Failed: texture data, texture cells, TF bus, clock sweep
   1) Texture DRAM bank 2 (s even, t odd): bits 0200 wrong. The chip, its
      joints or its data traces to the TMU. Which chip it is: scope menu ...
   Most likely cause:
     50%  Solder joint / trace of bank-2 chip (texture DRAM, bank 2)
     40%  The chip itself: bank-2 chip
-  Time 23 s.  Pins: NETLIST.TXT.  Measure it: menu S -> H.  Log: MOJO2.LOG
+  Time 24 s.  Pins: NETLIST.TXT.  Measure it: menu S -> H.  Log: MOJO2.LOG

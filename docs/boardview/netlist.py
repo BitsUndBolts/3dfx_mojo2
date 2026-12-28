@@ -339,11 +339,17 @@ def build(card, banks):
     connect("+5V", [("SW", 24), ("INV", 14)]); connect("GND", [("SW", 12), ("INV", 7)])
 
     # ---- memory data lines: from docs/wiring/ (one row per line)
-    line_src = "M" if card["traced"] else "P, O, R"
+    def line_src(net):
+        return "P, O, R" if card["line"][net]["reading"] == "assumed" else "M"
     def line_note(net, reference):
         r = card["line"][net]
         if r["reading"] == "assumed":
-            return reference + " Not traced on this card: assumed straight as in the reference designs."
+            return reference + (" This line was not measured on this card, other lines of the same or another chip were: "
+                                "assumed straight, like those." if card["traced"] else
+                                " Not traced on this card: assumed straight as in the reference designs.")
+        if r["ohm"] == "0" and r["measured_at"] == "%s pin %s" % (r["chip"], r["chip_pin"]):
+            return ("Traced on this card: 0 Ω from %s pin %s to %s pin %s, no resistor in the line."
+                    % (r["chip_name"], r["chip_pin"], r["dram"], r["dram_pin"]))
         if r["measured_at"] != "%s pin %s" % (r["chip"], r["chip_pin"]):
             return ("Traced on this card: %s Ω from %s to %s pin %s (this line also feeds the RAMDAC's register port). "
                     "The %s pin comes from the pinout; about 47 Ω is expected there."
@@ -357,7 +363,7 @@ def build(card, banks):
         L = "ABCD"[i // 16]; b = i % 16
         connect("FB_DATA_%d" % i, [("FBI", fbd_pins[i]), ("FB" + L, card["fb_pin"][i // 16][b])],
                 line_note("FB_DATA_%d" % i, "Direct in the 50SB replica; 100 Ω series termination per line in the Obsidian original."),
-                G_FB, line_src)
+                G_FB, line_src("FB_DATA_%d" % i))
     STRAP = {  # FB_ADDR_Ax (DRAM pin name) -> Obsidian strap level / function
         0: ("pull-up 4.7 kΩ", ""), 1: ("pull-up 4.7 kΩ", ""), 2: ("pull-up 4.7 kΩ", ""),
         3: ("pull-down 4.7 kΩ", "VGA pass-through"), 4: ("pull-down 4.7 kΩ (pull-up position empty)", "VGA_PASS reset value"),
@@ -391,7 +397,8 @@ def build(card, banks):
     for g in range(4):
         for b in range(16):
             connect("TEX_DATA_%d_%d" % (g, b), [("TMU", grp[g][0][b]), ("TX%d" % g, card["tx_pin"][g][b])],
-                    line_note("TEX_DATA_%d_%d" % (g, b), "47 Ω series termination per line in the Obsidian."), G_TX, line_src)
+                    line_note("TEX_DATA_%d_%d" % (g, b), "47 Ω series termination per line in the Obsidian."), G_TX,
+                    line_src("TEX_DATA_%d_%d" % (g, b)))
         for b in range(9):
             note = "DRAM pin A%d of TEX %d." % (b, g)
             if g == 0 and b < 5:

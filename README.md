@@ -115,8 +115,8 @@ you did, and MOJO2 takes it into account:
 ## Good to know
 
 - MOJO2 is made for the Voodoo1 only. It does not work with a Voodoo2 or Voodoo Rush.
-- I have used it on the 3dfx reference card, two Diamond Monster 3D, a miroHiScore 3D and a card
-  modified to 8 MB.
+- Many Voodoo1 cards use the board layout of 3dfx's reference card, others have their own. I have
+  used MOJO2 on both kinds.
 - It will keep growing with the cards and faults that end up on my bench.
 
 ## Want to know more?

@@ -1,6 +1,6 @@
 # Memory wiring of the 3Dfx reference board (600-0012-04)
 
-Traced on a real card on 22 December 2026 with a multimeter, card out of the PC.
+Traced on a real card in December 2026 with a multimeter, card out of the PC.
 **All 128 memory data lines are wired straight:** bit n of each 16-bit group goes
 to I/O n of its memory chip. No bits are swapped.
 
@@ -52,6 +52,10 @@ The RAMDAC's register port hangs on FB_DATA_3-13 on the memory side of the array
 | U1-U2, pin 29 (LCAS) and pin 28 (UCAS) | 0.4 ohm: connected |
 | U3-U4, pin 29 and pin 28 | 0.4 ohm: connected |
 | U1-U3, pin 29 / pin 28 | 350k / 400k: separate |
+| TMU pin 134 to U3 and U4 pin 29 (another reference board, December 2026) | through one resistor of RA96. The other three resistors of RA96 read 47 ohm |
+
+The CAS lines run through RA96, 47 ohm each. One of them was traced, the other three are taken from
+the count: four CAS lines, four resistors.
 
 ## Texture bank (texel parity) of each chip
 
@@ -59,10 +63,10 @@ MOJO2 reports texture faults by bank: bank = (s odd) + 2 x (t odd).
 
 | Chip | Bank | How sure |
 |---|---|---|
-| U1 | 0 | Confirmed: the shorted pins 36/37 repaired on 21 December were on U1, and MOJO2 reported bank 0 |
+| U1 | 0 | Confirmed: the shorted pins 36/37 repaired in December were on U1, and MOJO2 reported bank 0 |
 | U2 | 1 | The only bank left. It shares its CAS lines with U1, that fits |
-| U3 | 2 | Confirmed with a multimeter on the running card, 26 December 2026 (see below) |
-| U4 | 3 | Confirmed with a multimeter on the running card, 22 December 2026 (see below) |
+| U3 | 2 | Confirmed with a multimeter on the running card, December 2026 (see below) |
+| U4 | 3 | Confirmed with a multimeter on the running card, December 2026 (see below) |
 
 The bank is decided inside the TMU, so this holds for every card: TMU data group n = bank n.
 
@@ -81,7 +85,7 @@ With an oscilloscope, `S -> 5` does the same with a toggling signal.
 
 ## Frame buffer control lines
 
-Measured with the card out of the PC, 26 December 2026. MOJO2 uses this to name the line when
+Measured with the card out of the PC, December 2026. MOJO2 uses this to name the line when
 a whole chip, or two of them, stop answering.
 
 | Line | Pins | Reading |
@@ -106,8 +110,34 @@ the reference design. What a multimeter shows on these pins while the card runs 
   FBI and TMU pins to all control lines.
 - The FBI pins of FB_DATA_3-13 themselves. These 11 lines were measured from the
   RAMDAC pins to U9; which FBI pin drives them comes from the FBI pinout.
-- The Diamond Monster 3D. [`wiring/monster3d-assumed.csv`](wiring/monster3d-assumed.csv)
-  holds what is assumed for it; MOJO2 and the board view mark those names with `?`.
 
 Readings marked `confirmed` in the CSV were confirmed at the bench as correct without
 an exact number; the expected value is entered.
+
+# Diamond Monster 3D
+
+Measured on a real card in December 2026 with a multimeter, card out of the PC. The FBI is U4,
+the TMU is U12. The memory chips are **not** in order on the board:
+
+| Chip | Holds | Measured from | To | Reading |
+|---|---|---|---|---|
+| U6 | FB_DATA_0-15 = FB-A | FBI 28 | pin 3 | 0 ohm |
+| U9 | FB_DATA_16-31 = FB-B | FBI 47 | pin 3 | 0 ohm |
+| U7 | FB_DATA_32-47 = FB-C | FBI 65 | pin 3 | 0 ohm |
+| U8 | FB_DATA_48-63 = FB-D | FBI 84 | pin 3 | 0 ohm |
+| U13 | TEX_DATA_0_0-15 = bank 0 | TMU 53 | pin 3 | 0 ohm |
+| U16 | TEX_DATA_1_0-15 = bank 1 | TMU 91 | pin 3 | 0 ohm |
+| U14 | TEX_DATA_2_0-15 = bank 2 | TMU 72 | pin 3 | 0 ohm |
+| U15 | TEX_DATA_3_0-15 = bank 3 | TMU 111 | pin 3 | 0 ohm |
+
+On the board they sit in the order U9, U6, U8, U7 (from the FBI outwards) and U15, U16, U14, U13
+(from the TMU outwards).
+
+**There are no resistors in the data lines:** a good line reads 0 ohm, not 47 as on the reference
+board. RAS and CAS do run through 100 ohm arrays (RP17, RP18).
+
+The bit order was checked on two chips and is straight: bits 0, 7, 8 and 15 on U6 (FBI 27, 35, 36, 45
+to pins 2, 10, 31, 39), bits 7 and 8 on U13 (TMU 60, 61 to pins 10, 31). That makes 14 of 128 lines.
+The others are assumed to be straight, too; they are marked `assumed` in
+[`wiring/monster3d.csv`](wiring/monster3d.csv). Which chips share RAS, WE, OE and the address lines
+was not measured on this card.

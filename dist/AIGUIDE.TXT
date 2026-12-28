@@ -48,7 +48,9 @@ MOJO2.RES (2.18): the result as KEY=value lines, 2 KB. Read this first and
 the log only for details. RESULT=PASS/FAIL/HUNG/INCOMPLETE, TEST_x,
 HEALTH_x, FB_A_BAD_BITS .., BAD_LINE_n (B:7 = FB-B bit 7, T0:12 = texture
 bank 0 bit 12, with both pins; OPEN = carries no data), MEASURE= the /HOLD
-option for the first bad line, FINDING_n, CAUSE_n (percent, text). Compare
+option for the first bad line, SLOW_LINE= a texture line that is right at
+16 MHz and wrong at 50 (T2:LCAS U3 pin 29, T3:LCAS U4 pin 29 = the CAS line
+both chips share), FINDING_n, CAUSE_n (percent, text). Compare
 the files of two runs to see what a repair changed.
 [ -- ] = not run, or stopped with ESC before an error was found (2.15).
 It says nothing about the card. RESULT lists those tests ("Not run:").
@@ -61,13 +63,13 @@ to switch the PC off and on before the next run, and to run it cold and
 warm: a hang that comes earlier when warm points at heat. Up to 2.14 the
 same card cost minutes and ended in a diagnosis made from garbage.
 Chip names come from MOJO2.CFG. CARD=refboard (3Dfx reference board
-600-0012-04, wiring traced) or CARD=monster3d (assumed, names marked
-"?"): menu C, key W. Section 2 of the log says which card is set. ASK
+600-0012-04, wiring traced) or CARD=monster3d (Diamond Monster 3D, chips
+measured in 2.18; up to 2.17 its names had a "?" and most were wrong): menu
+C, key W. Section 2 of the log says which card is set. ASK
 which card it is before you trust a U-number: a wrong CARD= names the
 wrong chip. No card set: reports say "FB-B" / "bank-0 chip"; then
 FBCHIP=a,b,c,d (FB-A..FB-D) and TEXCHIP=a,b,c,d (bank 0..3) can hold names
 found with a multimeter (menu S -> C / S -> B) or a scope (S -> 4 / 5).
-An FBCHIP= line made with 2.16 or older is wrong: find the chips again.
 Interactive-only tools (need the human):
   S -> 9  live monitor (beeps on errors) - use with freeze spray, hot air,
           pressing on chips. Since 2.18: frame buffer, texture memory and a
@@ -179,6 +181,7 @@ Control pins of a frame buffer DRAM while the loop runs, DC average, same
                and the parts behind it are "not tested": do not read the
                missing results as faults.
 2  Init        "graphics clock readback ... = 16.0 MHz" must be ~16 MHz.
+               ICS5342; since 2.18 also TI TVP3409 and AT&T ATT20C409.
                Idle-loop timeouts = FBI clock/power/DRAM holding the bus.
                "5 tries: ... 0 MB xN" mixed with 2 MB = intermittent.
                [WARN] SST_ variables: SST_FBIMEM_SIZE / SST_TMUMEM_SIZE
@@ -207,6 +210,11 @@ Control pins of a frame buffer DRAM while the loop runs, DC average, same
      FB-D = the RAS line of that pair; aliasing in one chip = an address pin
      of it, in a pair = its address lines. DIAGNOSIS lists ohm readings
      between chips. Which lines are shared: measured on the reference board.
+   - texture memory fine at 16 MHz, one whole byte wrong at higher clocks
+     (2.18), in banks 0 + 1 or 2 + 3 = the LCAS / UCAS line these two chips
+     share: resistor array, joint at the TMU, trace. In one bank only = the CAS
+     pin of that chip. Real card: LCAS of banks 2 + 3, one resistor of RA96
+     had 1.3 kohm instead of 47 ohm. The meter finds it, a beeper may not.
    - "memory or PCI write path?" (key experiment):
        wait state helps            -> slow PCI line
        CPU data fails, FBI-drawn
@@ -357,6 +365,13 @@ E) Picture problems only (tests pass): menu V. Each pattern is read back
    50 MHz, FT delay 5, TF delay 5" on FBI rev 2 / TMU rev 1). Up to 2.8
    menu V opened before section 6 ran at a wrong clock/delays (MOJO2
    bug, not the card). Stripes at a correct 50 MHz = video read path.
+   Faint moving lines or a slow wave on a VGA to HDMI converter, tests
+   pass: most likely not a fault. Cards with an ICS5342 RAMDAC leak a bit
+   of their video clock. 3dfx's code makes 802 pixels per line at 640x480
+   60 Hz, a converter samples 800. Set the converter to 802 samples per
+   line (OSSC: Adv. timing, H. samplerate), then change its sampling phase
+   until picture 3 (ramps) is clean. Each card can need another phase.
+   Seen and fixed on two real cards.
 G) TMU link or texture memory (DIAGNOSIS names the pins and the order
    since 2.14; it leaves out what the human already did, see below):
    1. TMU silent: clock (TMU pin 186), reset (208) and supply first, then
@@ -369,6 +384,14 @@ G) TMU link or texture memory (DIAGNOSIS names the pins and the order
       low, lift the chip (lifted pad underneath, seen on a real card).
    5. Wrong bits in EVERY OTHER texel (banks 0+2 or 1+3) = CPU write path,
       case C. Do not suggest a TMU reflow for that.
+   6. SLOW_LINE= (2.18): the line works at 16 MHz and is too slow for
+      games. A weak joint, a damaged trace, a wrong resistor or the chip.
+      Card out: measure ohms from the memory pin to the TMU pin and
+      compare with a neighbour line of the same kind. Real case: 1300 ohm
+      instead of 47 in a resistor network. About 0 ohm does not clear the
+      joint: another real card read 0 ohm and still failed.
+      After the repair run /WARM:1 or longer. One clean /AUTO is not
+      enough, such a card can pass by luck.
 After every repair step: MOJO2 /AUTO again, compare with the old log.
 When parts were replaced, ask the human to tick them in menu C (or add
 REPLACED=fbdram,txdram,fbi,tmu,dac to MOJO2.CFG) so the estimate stops
@@ -401,6 +424,13 @@ CARD=refboard: 3Dfx reference board (600-0012-04, chips U1-U12), traced: data
   U1/U2/U3/U4 (confirmed). FB RAS and address lines: U9 + U10 share one
   set, U11 + U12 the other. CAS: one per chip. WE, OE: all four. About 47 ohm
   from FBI / TMU to the DRAM pin is normal there (series resistors).
+CARD=monster3d: Diamond Monster 3D (FBI U4, TMU U12), chips measured (2.18).
+  FB-A/B/C/D = U6/U9/U7/U8. Texture bank 0/1/2/3 = U13/U16/U14/U15. Order
+  on the board: U9 U6 U8 U7 from the FBI outwards, U15 U16 U14 U13 from the
+  TMU outwards. NO resistors in the data lines: a good one reads 0 ohm.
+  14 of 128 lines measured, all straight, the rest assumed the same. RAS and
+  CAS run through 100 ohm arrays (RP17/RP18). Logs up to 2.17 name the
+  wrong chips: go by FB-A..D and the bank number there, not by the U-number.
 Which TMU pins are which bank is decided inside the TMU: same on every card.
 NETLIST.TXT (same folder) lists every net: chip, pin, name, probe point.
   Its U-numbers are the reference board's; the Monster 3D's are in a table.

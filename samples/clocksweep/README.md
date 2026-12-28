@@ -1,7 +1,7 @@
 # Clock sweep 38-49 MHz - why these clocks are not tested
 
 Real MOJO2 logs from one good Voodoo1 (FBI rev 2, TMU rev 1, ICS5342,
-2 MB / 2 MB), 26 Oct 2026. Test 8 now only uses 16-36, 50, 52 and 55 MHz.
+2 MB / 2 MB), Oct 2026. Test 8 now only uses 16-36, 50, 52 and 55 MHz.
 
 | File | Version | Note |
 |---|---|---|

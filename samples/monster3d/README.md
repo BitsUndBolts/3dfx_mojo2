@@ -1,7 +1,7 @@
 # Diamond Monster 3D (corroded) - real MOJO2 logs
 
 Logs from the card MOJO2 was developed on, in the order they were taken
-(21/22 Oct 2026). They show how the tool and the diagnosis evolved, and
+(October 2026, the last ones from December 2026). They show how the tool and the diagnosis evolved, and
 are useful for testing changes to the verdict rules.
 
 **Read this first:** these logs count errors per "lane" (pixel column mod 4). MOJO2 took
@@ -10,6 +10,10 @@ Worked out again from the value map in log 22, all errors sit in one chip, FB-B:
 had **one** bad data line, FB_DATA_23 (DRAM FB-B pin 10, FBI pin 53). The "deciding bits"
 4, 9 and 12 in that map are the pattern of the memory tiles, not a property of the fault.
 The notes below keep the words of the time.
+
+**Chip names in these logs are wrong, too.** Where a log says "FB-B (U6?)" or "FB-D (U7?)", the
+U-number was a guess. Measured in December 2026: FB-B is **U9** and FB-D is U8, see
+[WIRING.md](../../docs/WIRING.md#diamond-monster-3d).
 
 | File | Version | PCI slot | Note |
 |---|---|---|---|
@@ -31,6 +35,9 @@ The notes below keep the words of the time.
 | 23_v2.5_new_drams.LOG | 2.5 | dev 10 | FBI pins reflowed earlier, now NEW DRAMs (freeze spray afterwards: no change). Same fault; lane 3 partly random now (0s read as 1 10%), 14-16% of wrong cells change between reads. 2.5 still ranks FB bus 28% / FBI 57% (re-scored by 2.6: FBI 31%, by 2.8: FBI 18%) |
 | 24_v2.6_fbi_swapped.LOG | 2.6 | dev 10 | **after the FBI swap: every memory/TMU/texture/clock test passes**, menu V read-back clean. Only FAIL: section 3, a 2.6 bug (ICS5342 pixel read mask reads ff; fixed) |
 | 25_v2.16_with_voodoo2.LOG | 2.16 | dev 11 | the known-good Monster 3D (not the repaired card) with a Voodoo2 in the next slot (dev 12): every test passes in 13 s, the Voodoo2 is only a line in the device list |
+| 26_v2.18_slow_line.LOG | 2.18 (test build) | dev 12 | December 2026, the repaired card with a new fault: texture chip U13, bit 7, wrong at 50 MHz only. This build still ranks the chip first (45%), 2.18 puts the joint or trace first |
+| 27_v2.18_repaired.LOG | 2.18 (test build) | dev 12 | the same card after cleaning, a re-tinned trace and a new U13: 10 minutes at 50 MHz without an error |
+| 28_v2.18_old_chip_other_card.LOG | 2.18 (test build) | dev 12 | the old U13 in the socket of another Monster 3D: 10 minutes at 50 MHz without an error, so the chip was most likely good |
 
 2.2 corrected the picture: the FBI's own writes fail too (exact checks
 in 4b), so the fault is between FBI and DRAM on FB_DATA_23 (DRAM FB-B
@@ -42,10 +49,10 @@ Stable through all runs: frame buffer bit 7 of lanes 1 and 3 wrong
 RAMDAC, FBI core, TMU (config 0x11) fine. See
 [the repair story](../../docs/REPAIRS.md).
 
-Owner's observations (22 Oct): the frame buffer is "lost" (3dfx sizing
+Owner's observations: the frame buffer is "lost" (3dfx sizing
 0 MB) more often when the card is warm; flexing the board gives 1 MB or
 0 MB; cooling down brings 2 MB back.
 
-Outcome (26 Oct): the FBI (500-0003) was bad. A donor FBI fixed the card
+Outcome: the FBI (500-0003) was bad. A donor FBI fixed the card
 (log 24). Not the DRAMs (two sets), not the joints (full reflow), not the
 PCI side.
