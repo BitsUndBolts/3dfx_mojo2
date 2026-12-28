@@ -85,6 +85,8 @@ img{max-width:100%;height:auto;display:block}
 .suspect b,.suspect em{color:var(--red)}
 .suspect em{font-weight:700}
 .health em{font-style:normal}
+.where{margin:1.2em 0 0}
+.where .button{font-size:1rem}
 .verdict{margin-top:clamp(20px,2.6vw,34px);background:var(--mist);padding:clamp(18px,2.4vw,30px);display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,3vw,48px)}
 .verdict h3{margin-bottom:.5em}
 .rating{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(24px,5vw,80px);margin-top:clamp(44px,6vw,80px)}
@@ -139,9 +141,10 @@ footer p{max-width:88ch}
 <header class="hero">
   <div class="w">
     <nav class="bar" aria-label="Links">
-      <a href="https://www.youtube.com/@bitsundbolts">Bits und Bolts on YouTube</a>
+      <a href="boardview.html">Voodoo board view</a>
       <a href="picture-test.html">Nine cards compared</a>
       <a href="https://github.com/BitsUndBolts/3dfx_mojo2">Source code</a>
+      <a href="https://www.youtube.com/@bitsundbolts">Bits und Bolts on YouTube</a>
     </nav>
     <div class="hero-in">
       <div>
@@ -173,6 +176,7 @@ footer p{max-width:88ch}
     </fieldset>
 
     <div class="bench">
+      <div>
       <svg class="board" viewBox="0 0 966 604" role="img" aria-label="Drawing of the 3dfx reference card. The likely culprit is marked.">
         <path fill="#A9B8BC" d="M3 6h30v568H3z"/>
         <path fill="#00766B" d="M46 8h917v517H664v40H588v-34h-8v34H255v-40H46z"/>
@@ -202,6 +206,8 @@ footer p{max-width:88ch}
         <g class="chip" id="U12"><path stroke="#C9D3D6" stroke-width="7" stroke-dasharray="3.4 3.3" d="M897 310v128M955 310v128"/><rect x="900" y="306" width="52" height="135"/><text x="926" y="382" font-size="23">U12</text></g>
         <path id="pins" fill="#C8261B" d="M607 176h15v13h-15z"/>
       </svg>
+      <p class="where"><a id="where" class="button" href="boardview.html?card=refboard#pin=TX0:36">Show pin 36 of U1 on the board view</a></p>
+      </div>
       <table class="health">
         <caption>Health rating</caption>
         <tbody id="health">
@@ -327,20 +333,24 @@ footer p{max-width:88ch}
 <script>
 /* Health values and causes: MOJO2 2.18 /AUTO /SIM:..., CARD=refboard, in DOSBox-X.
    h = FBI, TMU, frame buffer memory, texture memory, board, RAMDAC (null = could not be tested)
-   burst = x, y, scale x, scale y on the drawing */
+   burst = x, y, scale x, scale y on the drawing; pin = where the board view opens, and the text of the link */
 const FAULTS = {
   short: { h: [98, 99, 99, 82, 62, 98], burst: [649, 144, 1.02, 1.3], mark: ["U1"],            // texshort:0:12:13
     says: "Pins 36 and 37 of memory chip U1 are shorted: a solder bridge or a lifted pad (75%).",
-    todo: "Take the card out and measure between the two pins. If they are connected, a reflow with fresh flux clears a solder bridge. If it’s still there, lift the chip and look underneath." },
+    todo: "Take the card out and measure between the two pins. If they are connected, a reflow with fresh flux clears a solder bridge. If it’s still there, lift the chip and look underneath.",
+    pin: ["TX0:36", "Show pin 36 of U1 on the board view"] },
   fbi: { h: [63, 98, 84, 99, 53, 98], burst: [465, 380, 1.6, 1.55], mark: ["U8"],               // dqdet:10:7:3
     says: "Two memory chips fail in the same way. Both are connected to the FBI, so that is the first suspect (37%). The solder joints in between come next (27%).",
-    todo: "Reflow the memory pins MOJO2 lists. That’s the quick part. If nothing changes, the FBI itself moves up the list." },
+    todo: "Reflow the memory pins MOJO2 lists. That’s the quick part. If nothing changes, the FBI itself moves up the list.",
+    pin: ["FBB:10", "Show the first of these pins on the board view"] },
   tmu: { h: [98, 49, 99, null, 59, 98], burst: [465, 158, 1.5, 1.45], mark: ["U6"],            // tmudead
     says: "The TMU does not respond. Maybe it gets no clock signal (35%), or its power, ground or reset is missing (30%).",
-    todo: "Check the pins MOJO2 lists. If clock, reset and power are there, reflow the TMU with fresh flux." },
+    todo: "Check the pins MOJO2 lists. If clock, reset and power are there, reflow the TMU with fresh flux.",
+    pin: ["TMU:186", "Show the TMU’s clock pin on the board view"] },
   pci: { h: [54, 96, 99, 82, 3, 98], burst: [627, 545, .98, .58], mark: [],                   // bridge:3:4
     says: "Two data lines of the PCI slot affect each other. The reason is most likely at contacts B56 and A55, or in the traces behind them (50%).",
-    todo: "Clean the contacts and look closely at the traces behind them. Then measure between the two contacts. They should not be connected." },
+    todo: "Clean the contacts and look closely at the traces behind them. Then measure between the two contacts. They should not be connected.",
+    pin: ["PCI:B56", "Show contact B56 on the board view"] },
   ok: { h: [98, 99, 99, 99, 98, 98], burst: null, mark: [],                                    // no fault
     says: "Nothing found. The card passes every test MOJO2 can run.",
     todo: "Play a game. If the picture on the monitor still looks wrong, try the test pictures in the menu (V)." }
@@ -365,6 +375,8 @@ function show(id) {
   $("#pins").style.opacity = id == "short" ? 1 : 0;
   $("#contacts").style.opacity = id == "pci" ? 1 : 0;
   $("#says").textContent = f.says; $("#todo").textContent = f.todo;
+  $("#where").href = "boardview.html" + (f.pin ? "?card=refboard#pin=" + f.pin[0] : "");
+  $("#where").textContent = f.pin ? f.pin[1] : "Look around on the board view";
 }
 document.querySelectorAll("[name=fault]").forEach(r => r.addEventListener("change", () => show(r.value)));
 const now = $("[name=fault]:checked"); if (now && now.value != "short") show(now.value);   /* the browser may keep the choice on reload */

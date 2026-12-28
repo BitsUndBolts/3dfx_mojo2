@@ -53,8 +53,12 @@ CAVEATS = [
     "<b>Back side.</b> There is no chip on the back of this card, only small resistors, capacitors and ferrite "
     "beads. The \"back side\" box therefore shows just the PCI fingers of side A, at the same position as side B.",
     "<b>47 Ω in the data lines.</b> A good memory line reads about 47 Ω from the FBI or TMU to the memory chip, not "
-    "0: series arrays sit in between, and a beeper may stay silent. Other small parts on the drawing are landmarks.",
+    "0: series arrays sit in between, and a beeper may stay silent. <b>Most Voodoo1 cards don't have these resistors,</b> "
+    "also many that follow 3dfx's reference design. On those, a good data line reads about 0 Ω. "
+    "Other small parts on the drawing are landmarks.",
 ]
+START_NOTE = ("This card has small resistors (47 Ω) in its memory data lines. Most Voodoo1 cards don't have them, "
+              "also many with the same design. A good data line then reads about 0 Ω.")
 
 layout = {
     "FBI":  {"kind": "qfp", "x": 905, "y": 820, "size": 320, "per": 60, "rot": 270},

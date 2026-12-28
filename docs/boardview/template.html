@@ -180,7 +180,7 @@ th{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:
 <div class="wrap">
 <header class="top">
   <div>
-    <div class="eyebrow">3dfx Voodoo Graphics · SST-1 · <span id="cardname"></span></div>
+    <div class="eyebrow"><a href="https://mojo2.bitsundbolts.com/">MOJO2</a> · 3dfx Voodoo Graphics · <span id="cardname"></span></div>
     <h1>Voodoo1 Board View</h1>
     <p class="sub">Every pin of the FBI, TMU, RAMDAC, frame buffer and texture DRAMs, video switch and PCI edge, with its name and where it connects. Hover a pin to trace its net, click to pin it and read the details.</p>
   </div>
@@ -621,7 +621,7 @@ function renderStart(){
   <li>Click the net name (or a row of the netlist below) to see the whole net.</li>
   <li>Search a pin (<span class="mono">FBI 53</span>, <span class="mono">U9 2</span>), a finger (<span class="mono">B27</span>), a signal (<span class="mono">GRX_CLK</span>, <span class="mono">AD23</span>) or a MOJO2 result (<span class="mono">FB-B bit 7</span>).</li></ol>
   <p class="small" style="margin-top:12px">Zoom in to read pin numbers, and further for pin names. <span class="kbd">+</span> <span class="kbd">−</span> <span class="kbd">0</span> and arrow keys work when the board has focus; <span class="kbd">Esc</span> clears.</p>
-  <p class="small" style="margin-top:8px">Pin 1 of the FBI and TMU is at the bottom-left corner (3dfx text upright). DRAM pin 1 is at the bottom end, right-hand row.${DATA.refs_confirmed?"":" A <b>?</b> after a DRAM's U-number means it is not confirmed yet which one it is."}</p></div>`;
+  <p class="small" style="margin-top:8px">Pin 1 of the FBI and TMU is at the bottom-left corner (3dfx text upright). DRAM pin 1 is at the bottom end, right-hand row.${DATA.refs_confirmed?"":" A <b>?</b> after a DRAM's U-number means it is not confirmed yet which one it is."}</p>${DATA.start?`<div class="callout" style="margin-top:14px"><span class="lbl">Your card may look different</span>${esc(DATA.start)}</div>`:""}</div>`;
 }
 
 /* =============================== search =============================== */

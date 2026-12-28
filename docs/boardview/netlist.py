@@ -355,7 +355,7 @@ def build(card, banks):
                     "The %s pin comes from the pinout; about 47 Ω is expected there."
                     % (r["ohm"], r["measured_at"], r["dram"], r["dram_pin"], r["chip_name"]))
         return ("Traced on this card: %s Ω from %s pin %s to %s pin %s%s, through a 47 Ω series array next to the memory. "
-                "A beeper may stay silent." % (r["ohm"], r["chip_name"], r["chip_pin"], r["dram"], r["dram_pin"],
+                "A beeper may stay silent. Most Voodoo1 cards don't have these resistors: expect about 0 Ω there." % (r["ohm"], r["chip_name"], r["chip_pin"], r["dram"], r["dram_pin"],
                 " (bench: confirmed)" if r["reading"] == "confirmed" else ""))
 
     # ---- frame buffer: FBI -> DRAM
@@ -632,7 +632,7 @@ def build(card, banks):
     }
 
     return {"id": card["id"], "name": card["name"], "chips": chips, "nets": out_nets, "xcheck": xcheck,
-            "layout": B.layout, "board": B.board, "parts": B.parts, "sources": SOURCES, "caveats": B.CAVEATS,
+            "layout": B.layout, "board": B.board, "parts": B.parts, "sources": SOURCES, "caveats": B.CAVEATS, "start": getattr(B, "START_NOTE", ""),
             "refs_confirmed": bool(card["traced"])}
 
 
